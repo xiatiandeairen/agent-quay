@@ -26,7 +26,9 @@ fn ios_version_and_model_are_combined_with_defaults() {
     ] {
         let r = e.aq(&["hold", arg]);
         assert_eq!((r.code, r.status()), (0, "held"), "{arg}: {}", r.stdout);
-        assert_eq!(r.one().as_object().map(|o| o.len()), Some(3), "输出字段不变（id、status、devices）：{}", r.stdout);
+        let mut keys: Vec<&str> = r.one().as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+        keys.sort_unstable();
+        assert_eq!(keys, ["devices", "expires_in_s", "id", "status"], "输出字段不随版本写法变：{}", r.stdout);
         let line = created(&e).pop().unwrap_or_default();
         assert!(line.ends_with(&want), "{arg}: {line}");
         assert_eq!(e.aq(&["release", &r.id()]).status(), "released");

@@ -72,8 +72,8 @@ fn browser_not_idle_reclaimed_but_hold_time_closes_session() {
     let r = e.aq(&["hold", "browser"]);
     std::thread::sleep(Duration::from_millis(2500));
     assert_eq!(e.aq(&["status", &r.id()]).status(), "held", "浏览器会话探测不到使用，不按闲置收回");
-    assert!(until(8, || e.aq(&["status", &r.id()]).status() == "reclaimed"), "超过借用上限收回");
-    assert!(e.aq_log().lines().any(|l| l.contains(&r.id()) && l.contains("held past the max hold time")));
+    assert!(until(8, || e.aq(&["status", &r.id()]).status() == "reclaimed"), "到了借期收回");
+    assert!(e.aq_log().lines().any(|l| l.contains(&r.id()) && l.contains("held past its hold time")));
     assert!(until(10, || e.browsers().is_empty()));
 }
 

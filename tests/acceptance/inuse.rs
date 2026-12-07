@@ -28,7 +28,7 @@ fn hold_time_reclaims_device_in_use() {
     let mut user = e.using_device(&udid);
     stays_held(&e, &h.id(), 4.5, "在用、没到借期");
     assert!(until(5, || e.aq(&["status", &h.id()]).status() == "reclaimed"), "过了 6 秒不管是否在用都收回");
-    assert!(reason_logged(&e, &h.id(), "held past the max hold time"), "{}", e.aq_log());
+    assert!(reason_logged(&e, &h.id(), "held past its hold time"), "{}", e.aq_log());
     let _ = user.kill();
     let _ = user.wait();
     assert!(until(10, || e.sims().is_empty()));
