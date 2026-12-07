@@ -19,7 +19,7 @@ fn hold(id: &str, status: HoldStatus, devices: Vec<DeviceType>) -> HoldView {
         status,
         requested_at: 1,
         acquired_at: Some(1),
-        request: HoldRequest { devices, accounts: vec!["a".into()], exclude: vec![], specs: vec![] },
+        request: HoldRequest { devices, accounts: vec!["a".into()], exclude: vec![], specs: vec![], for_s: None },
         owner: ProcId { pid: 1, started_at: 1 },
     }
 }
@@ -112,9 +112,9 @@ fn u2_never_used_idle_at_threshold() {
 #[test]
 fn u3_idle_counts_from_last_use() {
     let mut p = probes();
-    p.last_used_at.insert("h".into(), 50 * MIN);
-    assert!(actions(&one(60 * MIN, held_with("h", DeviceType::IosSim)), &p).is_empty(), "10 分钟前有人用");
-    assert_eq!(actions(&one(81 * MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::Idle)]);
+    p.last_used_at.insert("h".into(), 20 * MIN);
+    assert!(actions(&one(30 * MIN, held_with("h", DeviceType::IosSim)), &p).is_empty(), "10 分钟前有人用");
+    assert_eq!(actions(&one(51 * MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::Idle)]);
 }
 
 // CASE-RECLAIM-4
@@ -122,22 +122,48 @@ fn u3_idle_counts_from_last_use() {
 fn in_use_marks_used_and_is_not_idle() {
     let mut p = in_use("h");
     p.last_used_at.insert("h".into(), 0);
-    assert_eq!(actions(&one(90 * MIN, held_with("h", DeviceType::AndroidEmu)), &p), [Action::MarkUsed("h".into())]);
+    assert_eq!(actions(&one(50 * MIN, held_with("h", DeviceType::AndroidEmu)), &p), [Action::MarkUsed("h".into())]);
 }
 
 // CASE-RECLAIM-9
 #[test]
-fn u4_max_hold_reclaims_in_use() {
+fn u4_default_hold_time_reclaims_in_use() {
     assert_eq!(
-        actions(&one(240 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")),
-        [Action::Reclaim("h".into(), ReclaimReason::MaxHold)]
+        actions(&one(60 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")),
+        [Action::Reclaim("h".into(), ReclaimReason::Expired)]
     );
 }
 
 // CASE-RECLAIM-9
 #[test]
-fn u5_just_under_max_hold_kept() {
-    assert_eq!(actions(&one(239 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")), [Action::MarkUsed("h".into())]);
+fn u5_just_under_default_hold_time_kept() {
+    assert_eq!(actions(&one(59 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")), [Action::MarkUsed("h".into())]);
+}
+
+// CASE-RECLAIM-9
+#[test]
+fn declared_hold_time_replaces_default() {
+    let three_h = || {
+        let (mut h, d) = held_with("h", DeviceType::IosSim);
+        h.request.for_s = Some(3 * 3600);
+        (h, d)
+    };
+    assert_eq!(actions(&one(179 * MIN, three_h()), &in_use("h")), [Action::MarkUsed("h".into())], "没到声明的借期");
+    assert_eq!(actions(&one(180 * MIN, three_h()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::Expired)]);
+    assert_eq!(actions(&one(30 * MIN, three_h()), &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)], "借期长也照样按闲置收回");
+}
+
+// CASE-RECLAIM-9
+#[test]
+fn hold_time_counts_from_acquired_not_requested() {
+    let queued_40_min = || {
+        let (mut h, d) = held_with("h", DeviceType::IosSim);
+        h.requested_at = 0;
+        h.acquired_at = Some(40 * MIN);
+        (h, d)
+    };
+    assert_eq!(actions(&one(99 * MIN, queued_40_min()), &in_use("h")), [Action::MarkUsed("h".into())], "排队的 40 分钟不算借期");
+    assert_eq!(actions(&one(100 * MIN, queued_40_min()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::Expired)]);
 }
 
 // CASE-RECLAIM-5
@@ -151,12 +177,12 @@ fn u6_unknown_owner_skips_owner_layer_only() {
     // 未识别的借用者不做退出核对：app 层不写 owner_alive
     assert!(actions(&one(MIN, unknown()), &probes()).is_empty());
     assert_eq!(actions(&one(30 * MIN, unknown()), &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)]);
-    assert_eq!(actions(&one(240 * MIN, unknown()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::MaxHold)]);
+    assert_eq!(actions(&one(60 * MIN, unknown()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::Expired)]);
 }
 
 // CASE-RECLAIM-9
 #[test]
-fn u7_owner_exit_and_max_hold_single_action() {
+fn u7_owner_exit_and_expired_single_action() {
     let mut p = in_use("h");
     p.owner_alive.insert("h".into(), false);
     assert_eq!(actions(&one(300 * MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)]);
@@ -166,13 +192,13 @@ fn u7_owner_exit_and_max_hold_single_action() {
 #[test]
 fn run_args_naming_device_mark_used() {
     for st in [ExecStatus::Queued, ExecStatus::Running] {
-        let mut s = one(60 * MIN, held_with("h", DeviceType::IosSim));
+        let mut s = one(50 * MIN, held_with("h", DeviceType::IosSim));
         let mut e = ex("e", st, 1);
         e.argv = vec!["xcodebuild".into(), "-destination".into(), "platform=iOS Simulator,id=DEV-h".into()];
         s.execs = vec![e];
         assert_eq!(actions(&s, &probes()), [Action::MarkUsed("h".into())], "{st:?}");
     }
-    let mut s = one(60 * MIN, held_with("h", DeviceType::IosSim));
+    let mut s = one(50 * MIN, held_with("h", DeviceType::IosSim));
     s.submitting = vec!["xcodebuild".into(), "id=DEV-h".into()];
     assert_eq!(actions(&s, &probes()), [Action::MarkUsed("h".into())], "正要提交的也算");
     s.submitting = vec!["xcodebuild".into(), "id=DEV-hx".into()];
@@ -181,12 +207,12 @@ fn run_args_naming_device_mark_used() {
 
 // CASE-RECLAIM-4, CASE-RECLAIM-9
 #[test]
-fn browser_only_hold_not_idle_but_max_hold() {
-    assert!(actions(&one(200 * MIN, held_with("h", DeviceType::Browser)), &probes()).is_empty());
-    assert!(actions(&one(200 * MIN, held_with("h", DeviceType::Desktop)), &probes()).is_empty());
+fn browser_only_hold_not_idle_but_expires() {
+    assert!(actions(&one(50 * MIN, held_with("h", DeviceType::Browser)), &probes()).is_empty());
+    assert!(actions(&one(50 * MIN, held_with("h", DeviceType::Desktop)), &probes()).is_empty());
     assert_eq!(
-        actions(&one(240 * MIN, held_with("h", DeviceType::Browser)), &probes()),
-        [Action::Reclaim("h".into(), ReclaimReason::MaxHold)]
+        actions(&one(60 * MIN, held_with("h", DeviceType::Browser)), &probes()),
+        [Action::Reclaim("h".into(), ReclaimReason::Expired)]
     );
 }
 

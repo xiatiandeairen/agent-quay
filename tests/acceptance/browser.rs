@@ -66,9 +66,9 @@ fn open_failure_rolls_back_group() {
 
 // CASE-RECLAIM-4, CASE-RECLAIM-9
 #[test]
-fn browser_not_idle_reclaimed_but_max_hold_closes_session() {
+fn browser_not_idle_reclaimed_but_hold_time_closes_session() {
     let e = Env::new();
-    e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_MAX_HOLD_S", "6");
+    e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_DEFAULT_HOLD_S", "6");
     let r = e.aq(&["hold", "browser"]);
     std::thread::sleep(Duration::from_millis(2500));
     assert_eq!(e.aq(&["status", &r.id()]).status(), "held", "浏览器会话探测不到使用，不按闲置收回");

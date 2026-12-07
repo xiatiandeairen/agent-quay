@@ -23,7 +23,26 @@ type Picked = Vec<(DeviceType, Option<String>)>;
 pub struct HoldArgs {
     pub devices: Vec<String>,
     pub accounts: Vec<String>,
+    pub hold_for: Option<String>,
     pub wait_s: Option<u64>,
+}
+
+/// `--for` 的时长：正整数加单位 s、m、h、d（CASE-RECLAIM-14）。返回秒。
+pub fn parse_for(v: &str) -> Result<i64, String> {
+    let bad = || format!("--for takes a positive duration with a unit, like 30m, 3h or 2d; got {v:?}");
+    let (num, unit) = v.trim().split_at(v.trim().len().saturating_sub(1));
+    let n: i64 = num.parse().map_err(|_| bad())?;
+    let scale = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        _ => return Err(bad()),
+    };
+    match n.checked_mul(scale) {
+        Some(s) if n > 0 => Ok(s),
+        _ => Err(bad()),
+    }
 }
 
 fn parse(a: &HoldArgs) -> AppResult<HoldRequest> {
@@ -48,7 +67,8 @@ fn parse(a: &HoldArgs) -> AppResult<HoldRequest> {
             return Err(AppError::Usage(format!("account repeated or empty: {acc:?}")));
         }
     }
-    Ok(HoldRequest { devices, accounts: a.accounts.clone(), exclude: vec![], specs })
+    let for_s = a.hold_for.as_deref().map(parse_for).transpose().map_err(AppError::Usage)?;
+    Ok(HoldRequest { devices, accounts: a.accounts.clone(), exclude: vec![], specs, for_s })
 }
 
 /// 提交时核对每台模拟器的版本、机型能不能组合出来；同样的写法只查一次（CASE-HOLD-14）。
@@ -130,7 +150,7 @@ pub fn wait_hold(ctx: &Ctx, store: &Store, id: &str, deadline: Instant) -> AppRe
                 touch_if_missing(ctx, id);
             }
             let devs = view::hold_devices(store.conn(), id)?;
-            return Ok((view::hold_json(&h, &devs), h.status.exit_code()));
+            return Ok((view::hold_json(&h, &devs, ctx.expires_in_s(&h)), h.status.exit_code()));
         }
         ctx.pace(round, Some(deadline));
         round += 1;
@@ -242,4 +262,22 @@ pub fn runner(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<
     }
     let _ = std::fs::remove_file(ctx.dirs.lock_file(id)); // held 之后不再探测这把锁
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_for;
+
+    // CASE-RECLAIM-14
+    #[test]
+    fn hold_time_needs_positive_number_and_unit() {
+        assert_eq!(parse_for("90s"), Ok(90));
+        assert_eq!(parse_for("30m"), Ok(1800));
+        assert_eq!(parse_for("3h"), Ok(10_800));
+        assert_eq!(parse_for("2d"), Ok(172_800));
+        assert_eq!(parse_for("400d"), Ok(400 * 86_400), "不设上限");
+        for bad in ["0m", "-1h", "abc", "3", "2w", "", "h", "1.5h", "99999999999999999d"] {
+            assert!(parse_for(bad).is_err(), "{bad:?}");
+        }
+    }
 }

@@ -36,6 +36,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。
    - 要特定系统版本或机型时，在设备类型后写 `@版本:机型`，如 `ios-sim@26.2`（写法见 `aq hold --help`）。
+   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借；借长了不白占，没人用 30 分钟照样收回。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
    - `waiting`：`aq status <借用id> --wait <秒>` 等到 `held`。
    - 真机（`ios-device`、`android-device`）只借用户在 `~/.config/aq/config.toml` 的 `[ios-device]`、`[android-device]` 段 `ids` 里登记过、此刻连得上的（有线或同网无线都算）。没登记的手机可能是用户自用的，aq 不会借出；这个文件只由用户改，你不要改。
 2. 只操作返回的 `devices[].id` 和 `accounts`：
@@ -56,7 +57,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 | 输出 | 怎么办 |
 | --- | --- |
 | `waiting_for` 含 `disk_full` | 磁盘清理之前不会开始。把 `message` 转告用户（还差多少 GB、需要清理磁盘）；不想等就 `aq cancel <id>`。不要绕过 aq 直接跑 |
-| `waiting_for` 含 `mem_pressure` | 机器内存吃紧，压力回落后自动开始；`mem_pressure_s` 是已持续的秒数，持续太久会带 `message`：压力来自 aq 以外的程序，转告用户 |
+| `waiting_for` 含 `mem_pressure` | 机器内存吃紧，压力回落后自动开始；`mem_pressure_s` 是已持续的秒数。持续太久会带 `message`，照它处理：你不再用的借用先 `aq release`；aq 以外占内存大的进程列给用户，由用户决定关不关 |
 | 带 `blocked_by` | 你要的资源被排在前面的 `<id>` 占着，它开始后就轮到你，接着等即可 |
 | `rejected` + `usage` | 写法不对（缺 `--`、设备类型拼错、id 不存在），改调用 |
 | `rejected` + `unschedulable` | 读 `message`：缺系统版本或镜像 → 把 message 里的安装命令告诉用户，用户同意后用 `aq run -- <安装命令>` 安装，装好再借；版本和机型配不上 → 按 message 换机型或版本重借；其余（超过整机容量、真机比登记的多）等不到，告诉用户 |

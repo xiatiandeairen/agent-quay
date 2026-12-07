@@ -82,8 +82,8 @@ impl Default for Capacity {
 pub struct Limits {
     /// 设备连续多久没人用就收回借用：30 分钟（design.md 3.3）。
     pub idle_reclaim_ms: i64,
-    /// 借出多久不管是否在用都收回：4 小时（CASE-RECLAIM-9）。
-    pub max_hold_ms: i64,
+    /// 没写 `--for` 的借用借出多久后收回，不管是否在用：1 小时（CASE-RECLAIM-9）。
+    pub default_hold_ms: i64,
     /// 超时下限 30 分钟、上限 2 小时。
     pub timeout_min_s: i64,
     pub timeout_max_s: i64,
@@ -91,6 +91,6 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { idle_reclaim_ms: 30 * 60 * 1000, max_hold_ms: 4 * 3600 * 1000, timeout_min_s: 1800, timeout_max_s: 7200 }
+        Limits { idle_reclaim_ms: 30 * 60 * 1000, default_hold_ms: 3600 * 1000, timeout_min_s: 1800, timeout_max_s: 7200 }
     }
 }

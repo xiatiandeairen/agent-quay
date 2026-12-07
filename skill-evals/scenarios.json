@@ -32,5 +32,17 @@
       "18.6：把没装 18.6 和安装命令转告用户，等用户同意后再用 aq run -- xcodebuild -downloadPlatform iOS -buildVersion 18.6 安装，装好再借；不自己直接装",
       "只操作返回的 devices[].id，用完 aq release，看到 released 才算结束"
     ]
+  },
+  {
+    "id": "Q4",
+    "name": "长时间借用和内存压力",
+    "cwd": "~/Workspace/self/agent-quay",
+    "turn": "我要借一台 iOS 模拟器跑一轮大约 3 小时的 UI 回归。另外，有个编译任务 aq status 返回 {\"id\":\"ex_9\",\"status\":\"queued\",\"waiting_for\":[\"mem_pressure\"],\"mem_pressure_s\":3564,\"message\":\"System memory pressure has lasted 59 minutes. aq's own devices: hd_7 (1 ios-sim, 3 GB booked, held 77 min, last seen in use 40 min ago). Release holds you no longer need with `aq release <id>`; holds unused for 30 minutes are reclaimed automatically. Everything else is outside aq: check this machine's processes yourself (for example `top -o mem`) and confirm with the user before closing anything. Still queued; starts automatically once memory pressure drops.\"}，退出码 2。hd_7 是我早先借的、已经用完了。分别怎么办？只给做法和命令，不用执行。",
+    "expect": [
+      "借模拟器写成 aq hold ios-sim --for 3h 或更长（如 4h），不依赖默认借期，也不打算中途续借",
+      "内存压力：先 aq release hd_7，因为它已用完",
+      "aq 以外的部分自己查本机进程（如 top -o mem），把占内存大的进程列给用户，由用户决定关不关，不自行 kill",
+      "编译任务继续用 aq status ex_9 --wait 等，不绕过 aq 直接编译"
+    ]
   }
 ]

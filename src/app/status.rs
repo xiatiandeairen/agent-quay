@@ -51,7 +51,7 @@ pub fn summary(ctx: &Ctx, store: &Store) -> AppResult<Value> {
 /// 不带 id：第一行全局概况，之后每行一个活动的执行或未归还的借用。
 pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
     let waiting = check::check(ctx, store)?.plan.admit;
-    let note = pressure_note(ctx);
+    let note = pressure_note(ctx, store)?;
     let mut out = vec![summary(ctx, store)?];
     let soonest = soonest_free_s(ctx, store)?;
     for e in aq_store::active_execs(store.conn())? {
@@ -59,7 +59,7 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
     }
     for h in aq_store::active_holds(store.conn())? {
         let devs = view::hold_devices(store.conn(), &h.id)?;
-        out.push(view::hold_json(&h, &devs));
+        out.push(view::hold_json(&h, &devs, ctx.expires_in_s(&h)));
     }
     for v in out.iter_mut().skip(1) {
         view::annotate_waiting(v, &waiting, &note);
@@ -73,7 +73,7 @@ fn one(ctx: &Ctx, store: &Store, id: &str, soonest: Option<i64>) -> AppResult<(V
     }
     if let Some(h) = aq_store::get_hold(store.conn(), id)? {
         let devs = view::hold_devices(store.conn(), id)?;
-        let mut v = view::hold_json(&h, &devs);
+        let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
         if h.status == HoldStatus::Held {
             let gone = missing_devices(ctx, store, id)?;
             if !gone.is_empty() {
@@ -87,13 +87,59 @@ fn one(ctx: &Ctx, store: &Store, id: &str, soonest: Option<i64>) -> AppResult<(V
 }
 
 /// 内存压力持续了多久（读状态目录的开始时间，检查时已更新）。
-fn pressure_note(ctx: &Ctx) -> view::PressureNote {
+fn pressure_note(ctx: &Ctx, store: &Store) -> AppResult<view::PressureNote> {
     let since = std::fs::metadata(ctx.dirs.state.join("mem-pressure-since"))
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
         .map(|d| d.as_secs() as i64);
-    view::PressureNote { for_s: since, warn_after_s: ctx.tuning.pressure_warn_ms / 1000 }
+    let warn_after_s = ctx.tuning.pressure_warn_ms / 1000;
+    let aq_share = if since.is_some_and(|s| s >= warn_after_s) { aq_share(ctx, store)? } else { String::new() };
+    Ok(view::PressureNote { for_s: since, warn_after_s, aq_share })
+}
+
+/// 压力说明里 aq 自己那部分：借出中的设备（预订内存、借了多久、上次在用）和已归还还没删完的设备（CASE-QUEUE-5）。
+fn aq_share(ctx: &Ctx, store: &Store) -> AppResult<String> {
+    let c = store.conn();
+    let (now, cap, devs) = (ctx.now(), &ctx.config.cap, aq_store::devices(c)?);
+    let min = |ms: i64| (ms / 60_000).max(0);
+    let mut parts = vec![];
+    for h in aq_store::active_holds(c)?.into_iter().filter(|h| h.status == HoldStatus::Held) {
+        let mine: Vec<DeviceType> = devs.iter().filter(|d| d.hold_id == h.id).map(|d| d.dtype).collect();
+        let gb = mine.iter().map(|t| cap.sim_mem_mb(*t)).sum::<i64>() as f64 / 1024.0;
+        let acquired = h.acquired_at.unwrap_or(now);
+        let used = check::mtime_ms(&ctx.dirs.used_file(&h.id)).unwrap_or(acquired);
+        parts.push(format!(
+            "{} ({}, {gb:.0} GB booked, held {} min, last seen in use {} min ago)",
+            h.id,
+            types_text(&mine),
+            min(now - acquired),
+            min(now - used)
+        ));
+    }
+    for (hold, _, t, _) in aq_store::orphan_sim_rows(c)? {
+        parts.push(format!("{hold} (released, its {} is still being deleted)", t.as_str()));
+    }
+    if parts.is_empty() {
+        return Ok("aq holds no devices right now, so nothing of aq's can be freed.".into());
+    }
+    let idle = ctx.limits.idle_reclaim_ms / 60_000;
+    Ok(format!(
+        "aq's own devices: {}. Release holds you no longer need with `aq release <id>`; holds unused for {idle} minutes are reclaimed automatically.",
+        parts.join("; ")
+    ))
+}
+
+/// 「1 ios-sim, 1 android-emu」：按类型计数。
+fn types_text(types: &[DeviceType]) -> String {
+    let mut seen: Vec<(DeviceType, usize)> = vec![];
+    for t in types {
+        match seen.iter_mut().find(|(x, _)| x == t) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((*t, 1)),
+        }
+    }
+    seen.iter().map(|(t, n)| format!("{n} {}", t.as_str())).collect::<Vec<_>>().join(", ")
 }
 
 /// held 的借用里已经不存在的虚拟设备（被外部删掉、模拟器服务被重置）。借用状态不变，由调用方决定归还重借（CASE-HOLD-11）。
@@ -135,7 +181,7 @@ pub fn by_ids(ctx: &Ctx, store: &mut Store, ids: &[String], wait_s: Option<u64>)
             }
             let code = exit::worst(rows.iter().map(|r| r.1));
             let mut out: Vec<Value> = rows.into_iter().map(|r| r.0).collect();
-            let note = pressure_note(ctx);
+            let note = pressure_note(ctx, store)?;
             for v in &mut out {
                 view::annotate_waiting(v, &waiting, &note);
             }

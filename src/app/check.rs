@@ -18,7 +18,7 @@ pub struct Checked {
     pub plan: Plan,
 }
 
-fn mtime_ms(p: &std::path::Path) -> Option<i64> {
+pub(crate) fn mtime_ms(p: &std::path::Path) -> Option<i64> {
     let m = std::fs::metadata(p).ok()?.modified().ok()?;
     m.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as i64)
 }
@@ -93,7 +93,7 @@ fn apply(ctx: &Ctx, c: &Conn, a: &Action, guards: &mut HashMap<String, File>) ->
                 let reason = match why {
                     ReclaimReason::OwnerExit => "holder process exited",
                     ReclaimReason::Idle => "idle past the limit",
-                    ReclaimReason::MaxHold => "held past the max hold time",
+                    ReclaimReason::Expired => "held past its hold time (--for, default 1h)",
                 };
                 ctx.log_transition(id, "held", "reclaimed", reason);
                 return Ok(true);

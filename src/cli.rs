@@ -6,7 +6,8 @@ use clap::{Parser, Subcommand};
 const HOLD_EXAMPLES: &str = "Examples:
   aq hold ios-sim                          newest iOS, model from config.toml
   aq hold ios-sim@26.2 ios-sim@26.2        two iOS 26.2 simulators
-  aq hold \"ios-sim@26.2:iPhone 16 Pro\" android-emu@35:pixel_7 --account zhang0003";
+  aq hold \"ios-sim@26.2:iPhone 16 Pro\" android-emu@35:pixel_7 --account zhang0003
+  aq hold ios-sim --for 3h                 keep it 3 hours (default 1h)";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -62,6 +63,10 @@ pub enum Cmd {
         /// Test account to borrow with the devices; repeat for more
         #[arg(long = "account")]
         accounts: Vec<String>,
+        /// How long to keep the hold, counted from when the devices are ready: 30m, 3h, 2d (default 1h).
+        /// It is reclaimed then even if still in use; idle for 30 minutes reclaims it earlier
+        #[arg(long = "for", value_name = "DURATION")]
+        hold_for: Option<String>,
         /// Wait at most this many seconds (default 100; 0 submits without waiting)
         #[arg(long)]
         wait: Option<u64>,

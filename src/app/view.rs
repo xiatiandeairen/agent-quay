@@ -42,7 +42,8 @@ pub fn exec_json(ctx: &Ctx, e: &ExecRow, reused: Option<bool>, soonest_free_s: O
     Value::Object(m)
 }
 
-pub fn hold_json(h: &HoldRow, devices: &[(String, String)]) -> Value {
+/// `expires_in_s`：held 时距借期到还有多少秒（CASE-RECLAIM-9），其余状态不用。
+pub fn hold_json(h: &HoldRow, devices: &[(String, String)], expires_in_s: Option<i64>) -> Value {
     let mut m = Map::new();
     m.insert("id".into(), json!(h.id));
     m.insert("status".into(), json!(h.status.as_str()));
@@ -52,6 +53,9 @@ pub fn hold_json(h: &HoldRow, devices: &[(String, String)]) -> Value {
             m.insert("devices".into(), Value::Array(d));
             if !h.request.accounts.is_empty() {
                 m.insert("accounts".into(), json!(h.request.accounts));
+            }
+            if let Some(s) = expires_in_s {
+                m.insert("expires_in_s".into(), json!(s.max(0)));
             }
         }
         HoldStatus::Waiting => {
@@ -67,9 +71,11 @@ pub fn hold_json(h: &HoldRow, devices: &[(String, String)]) -> Value {
 }
 
 /// 内存压力已持续多少秒（没有压力时为 None），以及超过多久要加说明。
+/// `aq_share`：aq 自己占着的设备，一句话；只有 aq 自己能说清的部分，aq 以外的由 agent 自己去查（CASE-QUEUE-5）。
 pub struct PressureNote {
     pub for_s: Option<i64>,
     pub warn_after_s: i64,
+    pub aq_share: String,
 }
 
 /// 排队、等待中的对象加上 `waiting_for`：在等哪类资源（CASE-QUEUE-5、CASE-QUEUE-6、CASE-HOLD-12）。
@@ -93,8 +99,12 @@ pub fn annotate_waiting(v: &mut Value, adm: &aq_core::admit::AdmitResult, p: &Pr
     if let (true, Some(s)) = (kinds.contains(&aq_core::admit::Kind::MemPressure), p.for_s) {
         v["mem_pressure_s"] = json!(s);
         if s >= p.warn_after_s {
-            v["message"] =
-                json!(format!("System memory pressure has lasted {} minutes and comes from programs outside aq. Still queued; starts automatically once memory-heavy programs are closed.", s / 60));
+            v["message"] = json!(format!(
+                "System memory pressure has lasted {} minutes. {} Everything else is outside aq: check this machine's processes yourself \
+                 (for example `top -o mem`) and confirm with the user before closing anything. Still queued; starts automatically once memory pressure drops.",
+                s / 60,
+                p.aq_share
+            ));
         }
     }
 }

@@ -1,6 +1,7 @@
 //! 虚拟设备的命名与归属：`aq-<账本标识>-<借用id>-<序号>`。
 //! 同一台机器上可能有多个账本（不同 XDG_STATE_HOME：开发、演示、测试的 aq）。设备名带上账本标识，
 //! 对账和半成品清理只认本账本的设备，互不删除（CASE-HOLD-9）。旧格式 `aq-<借用id>-<序号>` 只由默认账本认领（CASE-HOLD-10）。
+//! 例外：默认账本把别的账本连续闲置超过闲置阈值的 iOS 模拟器删掉（CASE-RECLAIM-15，见 [`foreign_step`]）。
 
 /// 账本标识：状态目录路径的 blake3 前 8 位十六进制。
 pub fn ledger_tag(state_dir: &str) -> String {
@@ -36,6 +37,38 @@ pub fn owner(name: &str, ledger: &str, legacy: bool) -> Owner {
     }
 }
 
+/// 别的账本按规范格式起的名字（`aq-<8 位十六进制>-hd_…-<序号>`，标识不是 `ledger`）：返回它的借用 id。
+/// 本账本的、旧格式的、认不出的都为 None。
+pub fn other_ledger_hold(name: &str, ledger: &str) -> Option<String> {
+    let (tag, tail) = name.strip_prefix("aq-")?.split_once('-')?;
+    let well_formed = tag.len() == 8 && tag.bytes().all(|b| b.is_ascii_hexdigit());
+    let (hold, seq) = tail.rsplit_once('-')?;
+    (well_formed && tag != ledger && hold.starts_with("hd_") && seq.parse::<u32>().is_ok()).then(|| hold.to_string())
+}
+
+/// 别的账本的模拟器这次对账该怎么办（CASE-RECLAIM-15）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForeignStep {
+    /// 此刻有人在用：清掉闲置起点。
+    InUse,
+    /// 第一次看到它没人用：从现在起计闲置。
+    StartIdle,
+    /// 闲置还没到阈值。
+    Wait,
+    /// 连续闲置到了阈值：建它的账本按同一条闲置规则也会收回它，删掉。
+    Delete,
+}
+
+/// `idle_since`：上次记下的闲置起点（没有为 None）。
+pub fn foreign_step(in_use: bool, idle_since: Option<i64>, now_ms: i64, idle_ms: i64) -> ForeignStep {
+    match (in_use, idle_since) {
+        (true, _) => ForeignStep::InUse,
+        (false, None) => ForeignStep::StartIdle,
+        (false, Some(t)) if now_ms - t >= idle_ms => ForeignStep::Delete,
+        (false, Some(_)) => ForeignStep::Wait,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,5 +100,34 @@ mod tests {
         for n in ["aq-unknown-0", "aq-demo", "my-sim", "aq-", &format!("aq-{t}-nohold-1")] {
             assert_eq!(owner(n, &t, true), Owner::Other, "{n}");
         }
+    }
+
+    // CASE-RECLAIM-15
+    #[test]
+    fn other_ledger_names_are_recognized_strictly() {
+        let mine = ledger_tag("/x/mine/aq");
+        let other = ledger_tag("/x/other/aq");
+        assert_eq!(other_ledger_hold(&name(&other, "hd_01abc", 1), &mine), Some("hd_01abc".into()));
+        for n in [
+            name(&mine, "hd_01abc", 1),
+            "aq-hd_x-1".into(),
+            "aq-unknown-0".into(),
+            "my-sim".into(),
+            format!("aq-{other}-ex_1-1"),
+            "aq-zzzzzzzz-hd_x-1".into(),
+            format!("aq-{other}-hd_x-"),
+        ] {
+            assert_eq!(other_ledger_hold(&n, &mine), None, "{n}");
+        }
+    }
+
+    // CASE-RECLAIM-15
+    #[test]
+    fn foreign_device_deleted_only_after_continuous_idle() {
+        const MIN: i64 = 60_000;
+        assert_eq!(foreign_step(true, Some(0), 90 * MIN, 30 * MIN), ForeignStep::InUse, "在用就不删，闲置起点作废");
+        assert_eq!(foreign_step(false, None, 90 * MIN, 30 * MIN), ForeignStep::StartIdle);
+        assert_eq!(foreign_step(false, Some(0), 29 * MIN, 30 * MIN), ForeignStep::Wait);
+        assert_eq!(foreign_step(false, Some(0), 30 * MIN, 30 * MIN), ForeignStep::Delete);
     }
 }

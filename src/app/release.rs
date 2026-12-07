@@ -27,7 +27,7 @@ pub fn release(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)
             super::simgc::kick(ctx)?;
         }
     }
-    Ok((view::hold_json(&h, &[]), 0))
+    Ok((view::hold_json(&h, &[], None), 0))
 }
 
 /// 撤销：排队中的直接 cancelled；运行中的写入撤销请求后最多等「宽限期 + 5 秒」，等到终态再返回（CASE-CANCEL-2、5、6）。

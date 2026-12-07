@@ -45,7 +45,7 @@ impl Tuning {
         let d = Limits::default();
         let lim = Limits {
             idle_reclaim_ms: env_i64("AQ_T_IDLE_RECLAIM_S").map_or(d.idle_reclaim_ms, |s| s * 1000),
-            max_hold_ms: env_i64("AQ_T_MAX_HOLD_S").map_or(d.max_hold_ms, |s| s * 1000),
+            default_hold_ms: env_i64("AQ_T_DEFAULT_HOLD_S").map_or(d.default_hold_ms, |s| s * 1000),
             timeout_min_s: env_i64("AQ_T_TIMEOUT_MIN_S").unwrap_or(d.timeout_min_s),
             timeout_max_s: env_i64("AQ_T_TIMEOUT_MAX_S").unwrap_or(d.timeout_max_s),
         };
@@ -170,6 +170,11 @@ impl Ctx {
     /// 虚拟设备名：aq-<账本标识>-<借用id>-<序号>。
     pub fn device_name(&self, hold_id: &str, seq: i64) -> String {
         aq_core::devname::name(&self.ledger, hold_id, seq)
+    }
+
+    /// held 借用距借期到还有多少秒；没借到时为 None（CASE-RECLAIM-9）。
+    pub fn expires_in_s(&self, h: &aq_store::HoldRow) -> Option<i64> {
+        h.acquired_at.map(|a| (a + h.request.hold_ms(self.limits.default_hold_ms) - self.now()) / 1000)
     }
 
     /// 设备名属于本账本的哪组借用；别的账本或认不出的名字为 None。

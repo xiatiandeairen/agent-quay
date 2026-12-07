@@ -39,7 +39,7 @@ str_enum!(Reason {
     DeviceUnavailable => "device_unavailable",
 });
 
-str_enum!(ReclaimReason { OwnerExit => "owner_exit", Idle => "idle", MaxHold => "max_hold" });
+str_enum!(ReclaimReason { OwnerExit => "owner_exit", Idle => "idle", Expired => "expired" });
 
 /// 退出码：一个码只对应调用方的一种下一步，分组原因见 docs/design.md 3.5（CASE-STATUS-3）。
 pub mod exit {
@@ -154,9 +154,17 @@ pub struct HoldRequest {
     /// 每台设备指定的版本和机型，与 devices 一一对应；全是默认时为空、不写进 JSON（升级前的记录也没有它，CASE-HOLD-17）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub specs: Vec<crate::devspec::DeviceSpec>,
+    /// `aq hold --for` 声明的借期（秒）。没写时不写进 JSON，按默认借期（升级前的记录也没有它，CASE-RECLAIM-9）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_s: Option<i64>,
 }
 
 impl HoldRequest {
+    /// 这组借用借出多久后收回（毫秒）：声明了 `--for` 用它，没声明用默认借期。
+    pub fn hold_ms(&self, default_ms: i64) -> i64 {
+        self.for_s.map_or(default_ms, |s| s * 1000)
+    }
+
     /// 第 i 台设备的版本和机型；没写的是默认。
     pub fn spec(&self, i: usize) -> crate::devspec::DeviceSpec {
         self.specs.get(i).cloned().unwrap_or_default()
@@ -215,6 +223,17 @@ pub struct AccountRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // CASE-RECLAIM-9
+    #[test]
+    fn request_without_hold_time_uses_default() {
+        let old: HoldRequest = serde_json::from_str(r#"{"devices":["ios-sim"],"accounts":[]}"#).unwrap_or_default();
+        assert_eq!((old.devices.len(), old.for_s), (1, None), "升级前的记录照常读出");
+        assert_eq!(old.hold_ms(3_600_000), 3_600_000);
+        let new = HoldRequest { for_s: Some(10_800), ..old };
+        assert_eq!(new.hold_ms(3_600_000), 10_800_000);
+        assert!(!serde_json::to_string(&HoldRequest::default()).unwrap_or_default().contains("for_s"), "没写 --for 时不写进记录");
+    }
 
     #[test]
     fn enum_strings_roundtrip() {

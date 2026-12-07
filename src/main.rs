@@ -91,8 +91,8 @@ fn user_cmd(cmd: Cmd) -> i32 {
             (app::status::require_ids(&ids).and_then(|_| app::status::by_ids(&ctx, s, &ids, wait)), human)
         }
         Cmd::Cancel { id, human } => (one(app::release::cancel(&ctx, s, &id)), human),
-        Cmd::Hold { devices, accounts, wait, human } => {
-            (one(app::hold::hold(&ctx, s, &app::hold::HoldArgs { devices, accounts, wait_s: wait })), human)
+        Cmd::Hold { devices, accounts, hold_for, wait, human } => {
+            (one(app::hold::hold(&ctx, s, &app::hold::HoldArgs { devices, accounts, hold_for, wait_s: wait })), human)
         }
         Cmd::Release { id, human } => (one(app::release::release(&ctx, s, &id)), human),
         _ => return exit::USAGE,

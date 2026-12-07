@@ -69,7 +69,7 @@
 | CASE-QUEUE-2 | 记账内存之和超过容量；aq 以外的程序占掉大量内存；磁盘低于底线；同时下载的任务名额已满 | 新任务排队等待，不失败；条件恢复后开始 | 单元；集成 |
 | CASE-QUEUE-3 | 排头在等某种资源，后来的任务分别要这种资源、不要这种资源（含编译和借用混排） | 不要的可以先开始；要的不插队，排头缺的资源不被后来者占走；被挡的任务带 `blocked_by: <排头 id>`，`waiting_for` 只列排头占着、它也要的那几类 | 单元；集成 |
 | CASE-QUEUE-4 | 排头在等用完会还的资源（重任务名额、内存、下载名额、设备、账号、靠等能等到的磁盘） | 最晚在当前运行任务的最长超时内开始；`disk_full` 不受这条约束，要人清理 | 集成 |
-| CASE-QUEUE-5 | 账面和实际余量都够；系统内存压力为 warn 或 critical；或距上次采样换出超过 64MB；压力回落 | 前者放行；后两者要内存的执行和借用都不放行（queued/waiting），`aq status <id>` 带 `waiting_for: ["mem_pressure"]` 和 `next`，不要内存的（真机）照常借；回落后自动放行。被压力挡住时另带 `mem_pressure_s`（已持续秒数）；超过 10 分钟仍排队、不失败，另加 `message` 说明压力来自 aq 以外的程序 | 单元；集成 |
+| CASE-QUEUE-5 | 账面和实际余量都够；系统内存压力为 warn 或 critical；或距上次采样换出超过 64MB；压力回落 | 前者放行；后两者要内存的执行和借用都不放行（queued/waiting），`aq status <id>` 带 `waiting_for: ["mem_pressure"]` 和 `next`，不要内存的（真机）照常借；回落后自动放行。被压力挡住时另带 `mem_pressure_s`（已持续秒数）；超过 10 分钟仍排队、不失败，另加 `message`：只说 aq 自己借出的设备（借用 id、类型和台数、预订内存、借了多久、上次在用）和已归还还没删完的设备，没有就说 aq 没有可释放的；其余让 agent 自己查本机进程、关之前先问用户，不点名 aq 以外的进程 | 单元；集成 |
 | CASE-QUEUE-6 | 同时来 3 个借 ios-sim 的请求（每台建 2 秒以上） | 任何时刻最多一台 iOS 模拟器或 Android 实例在冷启动；其余 waiting，带 `waiting_for: ["cold_start"]` 和 `next`；三台最终都借到。浏览器会话不受限 | 单元；集成；真 simctl：实机 |
 | CASE-QUEUE-7 | 配置里没写 `mem`、`sim_slots`，物理内存 36G、16G、64G；写了；读不到物理内存 | 内存容量为物理内存 3/4（36G → 27G，16G → 12G），模拟器台数上限每 8G 一台（4、2、8 台，至少 1 台）；写了以配置为准；读不到时 28G、4 台 | 单元；集成 |
 | CASE-QUEUE-8 | 剩余 57G、底线 50G、排头要 12G、没有运行中任务，后面有 186MB 和 3G 的任务；另一种：运行中任务记账 8G、结束后就够 | 前者排头 `waiting_for: ["disk_full"]`，带英文 `message` 写明还差 5.0 GB、需要人清理磁盘；186MB 和 3G 的立即开始，不带 `blocked_by`。后者排头 `waiting_for: ["disk"]`，磁盘仍预留，后来要磁盘的带 `blocked_by` | 单元；集成 |
@@ -91,7 +91,7 @@
 | CASE-HOLD-6 | 借的真机多于清单、所需内存超过整机；内存暂时只够一台模拟器时借第二台 | 前两者 rejected unschedulable；后者 waiting | 单元；集成 |
 | CASE-HOLD-7 | 模拟器、模拟器实例或浏览器会话创建失败（同组还借了真机和账号） | rejected，reason=device_error；整组回滚，真机和账号立即可被别人借 | 集成 |
 | CASE-HOLD-8 | `--wait 5` 返回 waiting 后再查 | 创建期间仍为 waiting 且内存已预留；建好后为 held，设备 id 已回填，闲置计时文件已建 | 集成 |
-| CASE-HOLD-9 | 同一台机器上两个账本（不同 `XDG_STATE_HOME`）各借 1 台 ios-sim 和 1 个浏览器会话，两边反复对账；账本 A 还有一台建好后崩溃没记账的半成品 | 两边借出的设备都还在；A 的半成品被 A 删掉；各自归还后各自删掉 | 单元；集成；真 simctl 两个实例：实机 |
+| CASE-HOLD-9 | 同一台机器上两个非默认账本（不同 `XDG_STATE_HOME`）各借 1 台 ios-sim 和 1 个浏览器会话，两边反复对账；账本 A 还有一台建好后崩溃没记账的半成品 | 两边借出的设备都还在；A 的半成品被 A 删掉；各自归还后各自删掉（默认账本清理别的账本闲置模拟器见 CASE-RECLAIM-15） | 单元；集成；真 simctl 两个实例：实机 |
 | CASE-HOLD-10 | 机器上有旧格式名字（不带账本标识）的残留模拟器 `aq-hd_x-1` | 非默认账本不动；默认账本（`~/.local/state/aq`）对账时删掉 | 单元；集成 |
 | CASE-HOLD-12 | 台数上限 N（`sim_slots`）；已有 N 台 iOS 模拟器或 Android 实例（含还没删完的）时再借一台；一次就要超过 N 台；借浏览器会话 | 前者 waiting，`waiting_for: ["sim_slots"]`，带 `next`，归还一台并删完后放行；一次要超过 N 台的 rejected unschedulable；浏览器会话不计台数 | 单元；集成；真 simctl 连借 4 + 1 台：实机 |
 | CASE-HOLD-11 | 借出的模拟器在 held 期间被 aq 以外删掉 | `aq status <id>` 仍为 held，多出 `missing` 列出已不在的设备 id；aq.log 记一笔 | 集成 |
@@ -123,11 +123,13 @@
 | CASE-RECLAIM-5 | 认不出借用者（环境变量认不出 agent，或认出了但父进程链上找不到它的会话主进程），调用 `aq hold` 的 shell 随即退出 | 借用仍为 held，不因调用方退出收回；只按闲置收回 | 集成 |
 | CASE-RECLAIM-6 | 删除借出的模拟器时，CoreSimulator 日志目录里有它和别的设备的子目录 | 它的日志目录一起删除，别的不动 | 集成 |
 | CASE-RECLAIM-7 | release 和自动收回同时触发 | 只有一个生效，终态唯一，模拟器只删一次 | 集成 |
-| CASE-RECLAIM-9 | 借出超过上限（默认 4 小时），期间设备一直在用；差一分钟到上限；借用者退出同时超上限 | 超上限 reclaimed（原因为超过借用上限），不管是否在用；不到上限不收；同时成立时只出一个动作，原因为借用者退出 | 单元；集成 |
+| CASE-RECLAIM-9 | 借到后到了借期（`--for` 声明的时长，没写为 1 小时，从借到时算），期间设备一直在用；差一分钟到借期；声明 3 小时但 30 分钟没人用；借用者退出同时到借期 | 到借期 reclaimed（原因为到了借期），不管是否在用；不到不收；借期长不影响按闲置收回；同时成立时只出一个动作，原因为借用者退出。held 的输出带 `expires_in_s`（距借期到的秒数）；升级前没有借期的记录按 1 小时 | 单元；集成 |
 | CASE-RECLAIM-10 | `aq run` 的参数里整段带着某个 held 借用的设备 id（如 `-destination id=<UDID>`），命令运行时间超过闲置阈值 | 提交时和排队、运行期间每次检查都刷新该借用，期间一直 held | 单元；集成；真 xcodebuild：实机 |
 | CASE-RECLAIM-11 | 进程参数里带 UDID 的情形：xcodebuild `-destination platform=iOS Simulator,id=<UDID>`、agent-device 的 runner；可执行文件在 `CoreSimulator/Devices/<UDID>/` 下；launchd_sim；aq 自己或 aq runner 的后代（含 aq 起的 Chrome）；参数里是另一台的 UDID | 前两种算在用；其余都不算 | 单元 |
 | CASE-RECLAIM-12 | Android：`adb -s emulator-5600 shell …`；emulator、qemu 本体带 `-port 5600`；参数是 `emulator-56001`、`emulator-560` | 第一种算在用；本体和不整段匹配的不算 | 单元；集成；agent-device 真模拟器：实机 |
 | CASE-RECLAIM-13 | Android 实例 release、自动收回后；建好 AVD 后、启动前进程被杀；别的账本的 AVD | 实例结束后它的 AVD 目录随之删除，删完才不计内存；半成品 AVD 在下一次对账时删掉；别的账本的不动 | 集成 |
+| CASE-RECLAIM-14 | `aq hold ios-sim --for` 写成 `0m`、`-1h`、`abc`、`3`（没单位）、`2w` | rejected usage，提示正确写法（正整数加 s、m、h、d），什么都不借出；不设上限 | 单元；集成 |
+| CASE-RECLAIM-15 | 默认账本对账时看到别的账本按规范格式起名的 iOS 模拟器：一台没人用、一台有进程参数带着它的 UDID、一台闲置一阵又被用；还有用户自己的模拟器、旧格式和认不出的 `aq-` 名字；非默认账本看到别的账本的模拟器 | 第一次看到没人用只记闲置起点；连续闲置到闲置阈值（30 分钟）删掉并写日志；有人在用的不删、闲置起点作废；用户自己的、认不出的名字都不动；非默认账本一律不删别的账本的 | 单元；集成 |
 
 ## 撤销
 

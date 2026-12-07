@@ -1,4 +1,4 @@
-//! 借出的设备是否在用（design.md 3.3）：aq 之外的进程、aq run 的参数；借出上限。
+//! 借出的设备是否在用（design.md 3.3）：aq 之外的进程、aq run 的参数；借期（--for）。
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -20,18 +20,43 @@ fn reason_logged(e: &Env, id: &str, reason: &str) -> bool {
 
 // CASE-RECLAIM-9
 #[test]
-fn max_hold_reclaims_device_in_use() {
+fn hold_time_reclaims_device_in_use() {
     let e = Env::new();
-    e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_MAX_HOLD_S", "6");
+    e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_DEFAULT_HOLD_S", "6");
     let h = e.aq(&["hold", "ios-sim"]);
     let udid = h.one()["devices"][0]["id"].as_str().unwrap().to_string();
     let mut user = e.using_device(&udid);
-    stays_held(&e, &h.id(), 4.5, "在用、没到上限");
+    stays_held(&e, &h.id(), 4.5, "在用、没到借期");
     assert!(until(5, || e.aq(&["status", &h.id()]).status() == "reclaimed"), "过了 6 秒不管是否在用都收回");
     assert!(reason_logged(&e, &h.id(), "held past the max hold time"), "{}", e.aq_log());
     let _ = user.kill();
     let _ = user.wait();
     assert!(until(10, || e.sims().is_empty()));
+}
+
+// CASE-RECLAIM-9
+#[test]
+fn declared_hold_time_reclaims_at_its_own_time() {
+    let e = Env::new();
+    e.env("AQ_T_IDLE_RECLAIM_S", "60");
+    let h = e.aq(&["hold", "ios-sim", "ios-sim", "--for", "5s"]);
+    let left = h.one()["expires_in_s"].as_i64().unwrap_or(-1);
+    assert!((1..=5).contains(&left), "借到时给出距借期到的秒数：{}", h.stdout);
+    stays_held(&e, &h.id(), 3.0, "没到声明的借期");
+    assert!(until(5, || e.aq(&["status", &h.id()]).status() == "reclaimed"), "到了声明的借期收回");
+    assert!(reason_logged(&e, &h.id(), "held past its hold time"), "{}", e.aq_log());
+    assert!(until(10, || e.sims().is_empty()), "一组两台一起收回删掉：{:?}", e.sims());
+}
+
+// CASE-RECLAIM-14
+#[test]
+fn bad_hold_time_rejected_nothing_held() {
+    let e = Env::new();
+    for v in ["0m", "-1h", "abc", "3", "2w"] {
+        let r = e.aq(&["hold", "ios-sim", &format!("--for={v}")]);
+        assert_eq!((r.code, r.one()["reason"].as_str()), (3, Some("usage")), "{v}: {}", r.stdout);
+    }
+    assert!(e.sims().is_empty(), "写错时什么都不借出");
 }
 
 // CASE-RECLAIM-10

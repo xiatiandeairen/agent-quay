@@ -66,6 +66,53 @@ fn legacy_names_reclaimed_only_by_default_ledger() {
     assert!(until(10, || other.sims().is_empty()), "默认账本删掉旧格式的残留：{:?}", other.sims());
 }
 
+// CASE-RECLAIM-15
+#[test]
+fn default_ledger_deletes_other_ledgers_idle_simulators_only() {
+    let other = Env::new();
+    let default = second_ledger(&other);
+    default.env("XDG_STATE_HOME", &default.path(".local/state").to_string_lossy());
+    default.env("AQ_T_IDLE_RECLAIM_S", "2");
+    let h = other.aq(&["hold", "ios-sim", "ios-sim"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    let ids: Vec<String> = h.one()["devices"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_string()).collect();
+    std::fs::write(other.path("sim/devices/MY-OWN"), "my-sim").unwrap();
+    let idle = other.dev_name(&h.id(), 1);
+    reconcile(&default);
+    assert!(other.sims().contains(&idle), "第一次看到只记闲置起点，不删：{:?}", other.sims());
+    // 第二台：先闲置被记下起点，随后有人用，闲置起点作废
+    let mut user = other.using_device(&ids[1]);
+    assert!(
+        until(10, || {
+            reconcile(&default);
+            !other.sims().contains(&idle)
+        }),
+        "连续闲置到阈值后删掉：{:?}",
+        other.sims()
+    );
+    let sims = other.sims();
+    assert!(sims.contains(&other.dev_name(&h.id(), 2)), "有进程在用的不删：{sims:?}");
+    assert!(sims.contains(&"my-sim".to_string()), "不是 aq 起名的不动：{sims:?}");
+    let log = std::fs::read_to_string(default.path(".local/state/aq/aq.log")).unwrap_or_default();
+    assert!(log.contains("another aq's simulator"), "删除写进默认账本的日志：{log}");
+    let _ = user.kill();
+    let _ = user.wait();
+}
+
+// CASE-RECLAIM-15
+#[test]
+fn non_default_ledgers_never_delete_other_ledgers_simulators() {
+    let a = Env::new();
+    let b = second_ledger(&a);
+    b.env("AQ_T_IDLE_RECLAIM_S", "1");
+    let h = a.aq(&["hold", "ios-sim"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    for _ in 0..3 {
+        reconcile(&b);
+    }
+    assert_eq!(a.sims(), vec![a.dev_name(&h.id(), 1)], "只有默认账本清理别的账本的闲置模拟器");
+}
+
 // CASE-HOLD-11
 #[test]
 fn held_device_deleted_outside_aq_is_reported_missing() {

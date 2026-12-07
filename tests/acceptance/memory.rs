@@ -116,6 +116,26 @@ fn long_pressure_keeps_queueing_and_explains() {
     assert!(!e.state().join("mem-pressure-since").exists(), "压力回落后清掉开始时刻");
 }
 
+// CASE-QUEUE-5
+#[test]
+fn pressure_message_reports_only_aqs_own_devices() {
+    let e = Env::new();
+    e.env("AQ_T_PRESSURE_WARN_S", "1");
+    let h = e.aq(&["hold", "ios-sim"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    e.set_sys_with(json!({"pressure": "warn"}));
+    let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "0"]);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let msg = |e: &Env| e.aq(&["status", &r.id()]).one()["message"].as_str().unwrap_or_default().to_string();
+    let m = msg(&e);
+    assert!(m.contains(&h.id()) && m.contains("1 ios-sim") && m.contains("GB booked"), "列出 aq 借出的设备：{m}");
+    assert!(m.contains("held 0 min") && m.contains("last seen in use"), "带借了多久、上次在用：{m}");
+    assert!(m.contains("outside aq") && m.contains("top -o mem"), "其余交给 agent 自己查：{m}");
+    e.aq(&["release", &h.id()]);
+    assert!(until(10, || msg(&e).contains("aq holds no devices")), "设备删完后说明 aq 没有可释放的：{}", msg(&e));
+    e.set_sys_with(json!({"pressure": "normal"}));
+}
+
 // CASE-QUEUE-7
 #[test]
 fn default_capacity_from_physical_memory() {

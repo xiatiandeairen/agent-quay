@@ -80,14 +80,14 @@ fn named_by_run(s: &Snapshot, ids: &[&str]) -> bool {
     std::iter::once(s.submitting.as_slice()).chain(live).any(|argv| ids.iter().any(|id| crate::usage::argv_mentions(argv, id)))
 }
 
-/// 收回原因，按「借用者退出 → 超过借用上限 → 闲置」取第一个（CASE-RECLAIM-9）。
+/// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个（CASE-RECLAIM-9）。
 fn reclaim_reason(h: &HoldView, s: &Snapshot, p: &Probes, lim: &Limits, used: bool) -> Option<ReclaimReason> {
     if !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
         return Some(ReclaimReason::OwnerExit);
     }
     let acquired = h.acquired_at.unwrap_or(s.now_ms);
-    if s.now_ms - acquired >= lim.max_hold_ms {
-        return Some(ReclaimReason::MaxHold);
+    if s.now_ms - acquired >= h.request.hold_ms(lim.default_hold_ms) {
+        return Some(ReclaimReason::Expired);
     }
     // 只有浏览器、桌面会话的借用探测不到使用，不按闲置收回（design.md 3.3）
     let probed = s.devices.iter().any(|d| d.hold_id == h.id && d.dtype.usage_probed());
