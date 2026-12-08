@@ -54,6 +54,23 @@ fn account_taken_waits_then_gets_after_release() {
     assert_eq!((s.code, s.status()), (0, "held"));
 }
 
+// CASE-QUEUE-13
+#[test]
+fn waiting_hold_logs_what_it_waited_for() {
+    let e = Env::new();
+    let a = e.aq(&["hold", "ios-sim", "--account", "test-a"]);
+    let b = e.aq(&["hold", "ios-sim", "--account", "test-a", "--wait", "1"]);
+    assert_eq!(b.status(), "waiting");
+    e.aq(&["release", &a.id()]);
+    assert_eq!(e.aq(&["status", &b.id(), "--wait", "10"]).status(), "held");
+    let log = e.aq_log();
+    assert!(
+        log.lines().any(|l| l.contains(&b.id()) && l.contains("admitted after") && l.contains("waiting for [account:test-a]")),
+        "{log}"
+    );
+    assert!(!log.lines().any(|l| l.contains(&a.id()) && l.contains("admitted after")), "没排过队的不写：{log}");
+}
+
 // CASE-RUN-2
 #[test]
 fn usage_errors() {

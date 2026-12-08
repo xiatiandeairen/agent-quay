@@ -184,11 +184,11 @@ aq 按需使用：只调度经它提交的任务，不拦截其他命令。
 | 运行中重任务超过名额 | 正常：轻任务被改记为重任务，`grep "booked as heavy" aq.log` |
 | 卡在 running | `--human` 看进程组是否还在；`ps -g <pgid>` |
 | 变成 interrupted | `grep <id> aq.log` 看原因；`runner.err` 看 runner 为什么退出 |
-| 借用一直 waiting | `SELECT * FROM hold_devices; SELECT * FROM hold_accounts;` 看谁占着 |
+| 借用一直 waiting | `--human` 的「在等」；`SELECT * FROM hold_devices; SELECT * FROM hold_accounts;` 看谁占着；放行后 `grep <id> aq.log` 的 `admitted after` 行看等了什么 |
 | 借用被 reclaimed | `grep <id> aq.log` 的原因：借用者已退出、闲置或超过借用上限；`owner_pid` 是借用者 |
 | 返回 busy | `lsof aq.db` 找长时间持有写锁的进程 |
 | 没有复用 | 比较两次的 `fingerprint`、`cwd`、`argv`；`--fresh` 和不在 git 里 hash 为空 |
-| 排队耗时、共用次数 | `grep "admitted after" aq.log`；`grep "reused by" aq.log` |
+| 排队耗时（执行和借用）、共用次数 | `grep "admitted after" aq.log`；`grep "reused by" aq.log` |
 
 ## 5 已知局限与后续
 

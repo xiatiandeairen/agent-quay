@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::ctx::Ctx;
 use super::error::{AppError, AppResult};
+use super::waited::Waited;
 use super::{check, spawn, view};
 
 /// 一组借用要的设备，按请求顺序；真机已分到具体 id，模拟器为 None。
@@ -180,22 +181,34 @@ fn cleanup_half_made(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<()>
     Ok(())
 }
 
+/// 一轮分配的结果：分到了（或借用已不在等待，为 None）；或这一轮没放行，带在等的资源类和排头。
+type Round = Result<Option<Picked>, (Vec<String>, Option<String>)>;
+
 fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picked>> {
     let mut round = 0;
+    let mut waited = Waited::default();
     loop {
-        let r = store.tx(|c| {
+        let r: Round = store.tx(|c| {
             let ck = check::check_in(ctx, c, Some(&h.id))?;
             let now = aq_store::get_hold(c, &h.id)?;
             if now.map(|x| x.status) != Some(HoldStatus::Waiting) {
-                return Ok::<_, AppError>(Some(None));
+                return Ok::<_, AppError>(Ok(None));
             }
-            let Some(adm) = ck.plan.admit.admitted.iter().find(|a| a.id == h.id) else { return Ok(None) };
+            let Some(adm) = ck.plan.admit.admitted.iter().find(|a| a.id == h.id) else {
+                return Ok(Err(Waited::of(&ck.plan.admit, &h.id)));
+            };
             aq_store::allocate(c, &h.id, &adm.devices, &h.request.accounts)?;
-            Ok(Some(Some(adm.devices.clone())))
+            Ok(Ok(Some(adm.devices.clone())))
         })?;
         match r {
-            Some(v) => return Ok(v),
-            None => {
+            Ok(v) => {
+                if v.is_some() {
+                    waited.log_admitted(ctx, &h.id); // CASE-QUEUE-13
+                }
+                return Ok(v);
+            }
+            Err((kinds, head)) => {
+                waited.add(ctx.now(), kinds, head);
                 ctx.pace(round, None);
                 round += 1;
             }

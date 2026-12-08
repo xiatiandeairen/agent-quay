@@ -77,7 +77,7 @@
 | CASE-QUEUE-10 | 排头只缺等不到的磁盘；第二个任务缺内存；第三个任务放得下但要内存 | 第二个接手当排头、内存预留给它；第三个带 `blocked_by: <第二个>` | 单元 |
 | CASE-QUEUE-11 | 剩余空间已低于底线；有要 100MB 磁盘的任务、估值为 0 的任务 | 前者 `disk_full`；后者照常开始 | 单元 |
 | CASE-QUEUE-12 | `disk_full` 期间腾出了足够空间 | 下一轮检查内开始，不需要重新提交 | 集成 |
-| CASE-QUEUE-13 | 任务排队一段时间后放行：被排头预留挡住；自己缺资源 | `aq.log` 里有一行 `admitted after <秒>s blocked by <排头> on [<资源>]`；自己缺资源而排队的（排头本身）放行时同样有一行 `admitted after <秒>s waiting for [<资源>]` | 集成 |
+| CASE-QUEUE-13 | 任务或借用排队一段时间后放行：被排头预留挡住；自己缺资源（如账号被别人借着）；没排过队 | `aq.log` 里有一行 `admitted after <秒>s blocked by <排头> on [<资源>]`；自己缺资源而排队的（排头本身）放行时同样有一行 `admitted after <秒>s waiting for [<资源>]`；执行和借用都写；没排过队的不写 | 集成 |
 
 ## 借用
 

@@ -11,6 +11,7 @@ use aq_sys::spawn::{spawn_gated, Gate, Launch};
 use super::ctx::Ctx;
 use super::error::{AppError, AppResult};
 use super::monitor::{watch, Outcome};
+use super::waited::Waited;
 use super::{check, estimate};
 
 /// 验收用的崩溃注入点（CASE-FAULT-4）：AQ_TEST_CRASH_AT 等于该点名字时 runner 立即异常退出，模拟 kill -9。
@@ -67,8 +68,8 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
     }
     let adm = &ck.plan.admit;
     if !adm.admitted.iter().any(|a| a.id == e.id) {
-        let kinds = adm.waiting_for.get(&e.id).map(|k| k.iter().map(|x| x.code()).collect()).unwrap_or_default();
-        return Ok(Step::Wait { kinds, head: adm.blocked_by.get(&e.id).cloned() });
+        let (kinds, head) = Waited::of(adm, &e.id);
+        return Ok(Step::Wait { kinds, head });
     }
     let log = ctx.dirs.log_file(&e.id);
     let env = [("AQ_EXECUTION_ID", e.id.clone())];
@@ -110,34 +111,20 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
 /// 排队直到放行；返回闸门和命令启动前一刻的剩余磁盘（排队期间别人写的不算这次的，CASE-EST-15）。
 fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<(Gate, i64)>> {
     let mut round = 0;
-    // 排过队：第一次没放行的时刻、等过的资源类、最后一次挡住它的排头。放行时写进 aq.log，事后按原因统计排队耗时（CASE-QUEUE-13）
-    let mut waited: Option<(i64, Vec<String>, Option<String>)> = None;
+    let mut waited = Waited::default();
     loop {
         match store.tx(|c| try_start(ctx, c, e))? {
             Step::Started(mut g) => {
                 crash_point("after_commit");
                 let disk_before = ctx.sys.sample().disk_free_mb;
                 g.open().map_err(AppError::Fatal)?;
-                if let Some((since, kinds, head)) = &waited {
-                    let s = (ctx.now() - since) / 1000;
-                    let why = match head {
-                        Some(h) => format!("blocked by {h} on"),
-                        None => "waiting for".into(),
-                    };
-                    ctx.log_note(&e.id, &format!("admitted after {s}s {why} [{}]", kinds.join(", ")));
-                }
+                waited.log_admitted(ctx, &e.id);
                 ctx.log_transition(&e.id, "queued", "running", "admitted");
                 return Ok(Some((*g, disk_before)));
             }
             Step::Stop => return Ok(None),
             Step::Wait { kinds, head } => {
-                let w = waited.get_or_insert_with(|| (ctx.now(), vec![], None));
-                for k in kinds {
-                    if !w.1.contains(&k) {
-                        w.1.push(k);
-                    }
-                }
-                w.2 = head.or(w.2.take());
+                waited.add(ctx.now(), kinds, head);
                 ctx.pace(round, None);
                 round += 1;
             }

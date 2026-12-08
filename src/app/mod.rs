@@ -19,3 +19,4 @@ pub mod sweep;
 pub mod top;
 pub mod usage;
 pub mod view;
+pub mod waited;
