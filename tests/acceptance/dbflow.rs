@@ -48,7 +48,7 @@ fn exec_fields_per_step() {
     let v = set(&row(&e, &q));
     assert_eq!(v, [true, true, true, true, true, true, false, false, false], "CASE-STORE-1 提交后");
     assert!(
-        until(10, || set(&row(&e, &format!("SELECT heavy, mem_mb, disk_mb, uses_net, timeout_s FROM executions WHERE id='{}'", r.id())))
+        until(10, || set(&row(&e, &format!("SELECT heavy, mem_mb, uses_net, timeout_s FROM executions WHERE id='{}'", r.id())))
             .iter()
             .all(|x| *x)),
         "CASE-STORE-1 资源评估已写入"
@@ -60,12 +60,9 @@ fn exec_fields_per_step() {
     e.aq(&["status", &r.id(), &blocker.id(), "--wait", "20"]);
     let v = set(&row(
         &e,
-        &format!(
-            "SELECT finished_at, exit_code, peak_mem_mb, cpu_avg_cores, disk_delta_mb, content_changed FROM executions WHERE id='{}'",
-            r.id()
-        ),
+        &format!("SELECT finished_at, exit_code, peak_mem_mb, cpu_avg_cores, content_changed FROM executions WHERE id='{}'", r.id()),
     ));
-    assert_eq!(v, [true; 6], "CASE-STORE-1 结束");
+    assert_eq!(v, [true; 5], "CASE-STORE-1 结束");
 }
 
 // CASE-REUSE-1

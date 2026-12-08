@@ -67,12 +67,12 @@ fn actual_memory_low_queues() {
 #[test]
 fn disk_floor_and_net_slots() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("net_slots = 3", "net_slots = 1"));
-    e.set_ai_output(r#"{"heavy": false, "mem_gb": 1, "disk_gb": 1, "net": true, "est_minutes": 1, "reason": "x"}"#);
-    e.set_sys(30_000, 50 * 1024);
+    ai(&e, true, 1.0, true);
+    e.set_sys(30_000, 49 * 1024);
     let r = e.aq(&["run", "--fresh", "--wait", "1", "--", "fake-task", "--secs", "2"]);
-    assert_eq!(r.status(), "queued", "磁盘低于底线");
+    assert_eq!(r.status(), "queued", "磁盘低于底线，重任务等");
     let s = e.aq(&["status"]);
-    assert_eq!(s.lines[0]["disk_pct"], 94, "CASE-QUEUE-2 disk_pct 反映实际（1000000 中剩 51200）");
+    assert_eq!(s.lines[0]["disk_pct"], 94, "CASE-QUEUE-2 disk_pct 反映实际（1000000 中剩 50176）");
     e.set_sys(30_000, 500_000);
     let r2 = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "2"]);
     assert_eq!(sample_max(&e, 20, running), 1, "下载名额 1");
@@ -179,36 +179,30 @@ fn ten_agents_mixed_load() {
     assert_eq!(pragmas.1, "wal", "CASE-FAULT-8");
 }
 
-fn ai_disk(e: &Env, mem_gb: f64, disk_gb: f64) {
-    e.set_ai_output(&format!(
-        r#"{{"heavy": false, "mem_gb": {mem_gb}, "disk_gb": {disk_gb}, "net": false, "est_minutes": 1, "reason": "x"}}"#
-    ));
-}
-
 fn estimated(e: &Env, id: &str) -> bool {
-    until(10, || e.q_i64(&format!("SELECT disk_mb IS NOT NULL FROM executions WHERE id='{id}'")) == 1)
+    until(10, || e.q_i64(&format!("SELECT heavy IS NOT NULL FROM executions WHERE id='{id}'")) == 1)
 }
 
 // CASE-QUEUE-8, CASE-QUEUE-12, CASE-STATUS-4
 #[test]
-fn disk_full_head_lets_small_tasks_run_and_resumes_after_cleanup() {
+fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
     let e = Env::new();
-    e.set_sys(30_000, 57 * 1024);
-    ai_disk(&e, 0.5, 12.0);
+    e.set_sys(30_000, 45 * 1024);
+    ai(&e, true, 0.5, false);
     let head = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
     let s = e.aq(&["status", &head.id()]);
     assert_eq!(s.one()["waiting_for"], serde_json::json!(["disk_full"]));
     let msg = s.one()["message"].as_str().unwrap_or("").to_string();
-    assert!(msg.starts_with("Needs 5.0 GB more disk to start: 57.0 GB free, 50.0 GB kept in reserve"), "{msg}");
-    assert!(msg.contains("someone has to free up disk space"), "{msg}");
+    assert!(msg.starts_with("Disk is below the reserve: 45.0 GB free, 50.0 GB kept in reserve, 5.0 GB short"), "{msg}");
+    assert!(msg.contains("someone frees up disk space"), "{msg}");
     assert!(s.one().get("blocked_by").is_none());
     let human = e.command(&["status", &head.id(), "--human"]).output().unwrap();
     assert!(String::from_utf8_lossy(&human.stdout).contains("5.0 GB short, someone has to free up disk space"));
 
-    ai_disk(&e, 0.5, 0.18);
+    ai(&e, false, 0.5, false);
     let small = e.aq(&["run", "--fresh", "--wait", "20", "--", "fake-task", "--secs", "0"]);
-    assert_eq!(small.status(), "ok", "排头的磁盘等不到，不挡 186MB 的小任务");
+    assert_eq!(small.status(), "ok", "低于底线只挡重任务，轻任务照跑");
     assert_eq!(e.aq(&["status", &head.id()]).status(), "queued");
 
     e.set_sys(30_000, 500_000);
@@ -219,12 +213,12 @@ fn disk_full_head_lets_small_tasks_run_and_resumes_after_cleanup() {
 #[test]
 fn blocked_task_reports_head_and_logs_how_long() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));
-    ai_disk(&e, 4.0, 0.0);
+    ai(&e, false, 4.0, false);
     let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
     assert!(until(10, || running(&e) == 1));
     let head = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
-    ai_disk(&e, 1.0, 0.0);
+    ai(&e, false, 1.0, false);
     let c = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0 --exit 0"]);
     assert!(estimated(&e, &c.id()));
     let s = e.aq(&["status", &c.id()]);
@@ -245,7 +239,7 @@ fn blocked_task_reports_head_and_logs_how_long() {
 #[test]
 fn self_waiting_task_logs_what_it_waited_for() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));
-    ai_disk(&e, 4.0, 0.0);
+    ai(&e, false, 4.0, false);
     let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
     assert!(until(10, || running(&e) == 1));
     let b = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
