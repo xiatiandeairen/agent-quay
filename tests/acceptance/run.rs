@@ -22,7 +22,6 @@ fn true_ok_with_log() {
     let e = Env::new();
     let r = e.aq(&["run", "--", "true"]);
     assert_eq!((r.code, r.status()), (0, "ok"), "{}", r.stdout);
-    assert!(r.one().get("reused").is_none(), "没共用时不带 reused");
     assert!(std::path::Path::new(r.one()["log"].as_str().unwrap()).exists());
     let keys: Vec<&String> = r.one().as_object().unwrap().keys().collect();
     assert_eq!(keys, ["id", "status", "log"], "CASE-STATUS-3 字段不多不少");
@@ -83,19 +82,6 @@ fn runs_in_calling_directory() {
     assert_eq!(std::fs::canonicalize(log.trim()).unwrap(), std::fs::canonicalize(&sub).unwrap());
 }
 
-// CASE-REUSE-4
-#[test]
-fn non_git_same_command_twice_not_merged() {
-    let e = Env::new();
-    let a = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
-    let b = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
-    assert_ne!(a.id(), b.id());
-    assert!(b.one().get("reused").is_none(), "没共用时不带 reused");
-    assert_eq!(e.q_i64("SELECT count(*) FROM executions WHERE hash IS NULL"), 2);
-    let s = e.aq(&["status", &a.id(), &b.id(), "--wait", "20"]);
-    assert_eq!(s.code, 0);
-}
-
 // CASE-RUN-6
 #[test]
 fn timeout_kills_whole_group() {
@@ -130,19 +116,15 @@ fn cancel_queued_never_runs() {
 
 // CASE-CANCEL-2
 #[test]
-fn cancel_running_ends_group_and_sharers_see_cancelled() {
+fn cancel_running_ends_group() {
     let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let a = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "30"]);
-    let b = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "30"]);
-    assert_eq!(b.one()["reused"], true);
+    let a = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "30"]);
     assert!(until(10, || e.aq(&["status", &a.id()]).status() == "running"));
     let t = Instant::now();
     assert_eq!(e.aq(&["cancel", &a.id()]).code, 0);
-    let s = e.aq(&["status", &a.id(), &b.id(), "--wait", "15"]);
+    let s = e.aq(&["status", &a.id(), "--wait", "15"]);
     assert!(t.elapsed() < Duration::from_secs(10));
-    assert!(s.lines.iter().all(|l| l["status"] == "cancelled"), "{}", s.stdout);
+    assert_eq!(s.status(), "cancelled", "{}", s.stdout);
 }
 
 // CASE-CANCEL-3
@@ -213,7 +195,7 @@ const IGNORE_TERM: &str =
 fn run_ignoring_term(e: &Env, env: &[(&str, &str)]) -> Res {
     let ready = e.path(&format!("ready-{}", std::process::id()));
     let _ = std::fs::remove_file(&ready);
-    let r = aq_with(e, env, &["run", "--fresh", "--wait", "0", "--", "python3", "-c", IGNORE_TERM, ready.to_str().unwrap()]);
+    let r = aq_with(e, env, &["run", "--wait", "0", "--", "python3", "-c", IGNORE_TERM, ready.to_str().unwrap()]);
     assert!(until(10, || ready.exists()), "命令没起来：{}", r.stdout);
     r
 }

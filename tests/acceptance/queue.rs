@@ -4,8 +4,12 @@ use std::time::{Duration, Instant};
 
 use crate::support::*;
 
-fn ai(e: &Env, heavy: bool, mem_gb: f64, net: bool) {
-    e.set_ai_output(&format!(r#"{{"heavy": {heavy}, "mem_gb": {mem_gb}, "disk_gb": 0, "net": {net}, "est_minutes": 1, "reason": "x"}}"#));
+/// 预填一次实测（重/轻、记账内存）后提交 cmd。
+fn sub(e: &Env, wait: &str, heavy: bool, mem_mb: i64, cmd: &[&str]) -> Res {
+    e.seed(&e.work(), cmd, heavy, mem_mb);
+    let mut args = vec!["run", "--wait", wait, "--"];
+    args.extend_from_slice(cmd);
+    e.aq(&args)
 }
 
 fn running(e: &Env) -> i64 {
@@ -29,8 +33,7 @@ fn sample_max(e: &Env, secs: u64, f: impl Fn(&Env) -> i64) -> i64 {
 #[test]
 fn at_most_two_heavy_running() {
     let e = Env::new();
-    ai(&e, true, 1.0, false);
-    let ids: Vec<String> = (0..4).map(|_| e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]).id()).collect();
+    let ids: Vec<String> = (0..4).map(|_| sub(&e, "0", true, 1024, &["fake-task", "--secs", "1"]).id()).collect();
     assert_eq!(sample_max(&e, 20, running), 2);
     let mut args = vec!["status", "--wait", "30"];
     args.extend(ids.iter().map(String::as_str));
@@ -41,9 +44,8 @@ fn at_most_two_heavy_running() {
 #[test]
 fn book_memory_over_capacity_queues_not_fails() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"4G\""));
-    ai(&e, false, 3.0, false);
-    let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "2"]);
-    let b = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "2"]);
+    let a = sub(&e, "0", false, 3072, &["fake-task", "--secs", "2"]);
+    let b = sub(&e, "0", false, 3072, &["fake-task", "--secs", "2"]);
     assert_eq!(sample_max(&e, 20, running), 1);
     let s = e.aq(&["status", &a.id(), &b.id(), "--wait", "30"]);
     assert_eq!(s.code, 0, "{}", s.stdout);
@@ -53,9 +55,8 @@ fn book_memory_over_capacity_queues_not_fails() {
 #[test]
 fn actual_memory_low_queues() {
     let e = Env::new();
-    ai(&e, false, 3.0, false);
     e.set_sys(2_000, 500_000);
-    let r = e.aq(&["run", "--wait", "1", "--", "fake-task"]);
+    let r = sub(&e, "1", false, 3072, &["fake-task"]);
     assert_eq!(r.status(), "queued");
     let h = e.aq(&["status", &r.id(), "--human"]);
     assert!(h.stdout.contains("waiting for memory"), "{}", h.stdout);
@@ -65,25 +66,22 @@ fn actual_memory_low_queues() {
 
 // CASE-QUEUE-2
 #[test]
-fn disk_floor_and_net_slots() {
-    let e = Env::with_config(&DEFAULT_CONFIG.replace("net_slots = 3", "net_slots = 1"));
-    ai(&e, true, 1.0, true);
+fn disk_floor() {
+    let e = Env::new();
     e.set_sys(30_000, 49 * 1024);
-    let r = e.aq(&["run", "--fresh", "--wait", "1", "--", "fake-task", "--secs", "2"]);
+    let r = sub(&e, "1", true, 1024, &["fake-task", "--secs", "2"]);
     assert_eq!(r.status(), "queued", "磁盘低于底线，重任务等");
     let s = e.aq(&["status"]);
     assert_eq!(s.lines[0]["disk_pct"], 94, "CASE-QUEUE-2 disk_pct 反映实际（1000000 中剩 50176）");
     e.set_sys(30_000, 500_000);
-    let r2 = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "2"]);
-    assert_eq!(sample_max(&e, 20, running), 1, "下载名额 1");
-    e.aq(&["status", &r.id(), &r2.id(), "--wait", "30"]);
+    assert_eq!(e.aq(&["status", &r.id(), "--wait", "30"]).status(), "ok", "磁盘恢复后开始");
 }
 
 // CASE-QUEUE-3
 #[test]
 fn hold_waiting_for_phone_lets_run_go_but_not_later_phone_hold() {
     let e = Env::new();
-    ai(&e, true, 1.0, false);
+    e.seed(&e.work(), &["true"], true, 1024);
     let h0 = e.aq(&["hold", "ios-device"]);
     assert_eq!(h0.status(), "held");
     let h1 = e.aq(&["hold", "ios-device", "--wait", "0"]);
@@ -99,10 +97,9 @@ fn hold_waiting_for_phone_lets_run_go_but_not_later_phone_hold() {
 #[test]
 fn head_build_waiting_for_memory_blocks_later_sim() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\"").replace("mem = \"3G\"", "mem = \"2G\""));
-    ai(&e, false, 4.0, false);
-    let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
+    let a = sub(&e, "0", false, 4096, &["fake-task", "--secs", "3"]);
     assert!(until(10, || running(&e) == 1));
-    let b = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]);
+    let b = sub(&e, "0", false, 4096, &["fake-task", "--secs", "1"]);
     // 没评估完的执行还不在排队顺位里，等 b 评估完再借，否则机器忙时借用会赶在 b 前面
     let evaluated = format!("SELECT count(*) FROM executions WHERE id = '{}' AND heavy IS NOT NULL", b.id());
     assert!(until(10, || e.q_i64(&evaluated) == 1));
@@ -117,11 +114,10 @@ fn head_build_waiting_for_memory_blocks_later_sim() {
 #[test]
 fn cancel_racing_admission_never_leaves_running_command() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
-    ai(&e, true, 1.0, false);
     for i in 0..5 {
-        let blocker = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]);
+        let blocker = sub(&e, "0", true, 1024, &["fake-task", "--secs", "1"]);
         let mark = e.path(&format!("ran{i}"));
-        let victim = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "30", "--count", mark.to_str().unwrap()]);
+        let victim = sub(&e, "0", true, 1024, &["fake-task", "--secs", "30", "--count", mark.to_str().unwrap()]);
         std::thread::sleep(Duration::from_millis(900 + i * 50));
         e.aq(&["cancel", &victim.id()]);
         let v = e.aq(&["status", &victim.id(), "--wait", "20"]);
@@ -141,13 +137,13 @@ fn cancel_racing_admission_never_leaves_running_command() {
 #[test]
 fn ten_agents_mixed_load() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"8G\""));
-    ai(&e, true, 1.5, false);
+    e.seed(&e.work(), &["fake-task", "--secs", "1"], true, 1536);
     let kids: Vec<_> = (0..10)
         .map(|i| {
             if i % 4 == 3 {
                 e.spawn(&["hold", "ios-sim", "--wait", "60"])
             } else {
-                e.spawn(&["run", "--fresh", "--wait", "60", "--", "fake-task", "--secs", "1"])
+                e.spawn(&["run", "--wait", "60", "--", "fake-task", "--secs", "1"])
             }
         })
         .collect();
@@ -188,8 +184,7 @@ fn estimated(e: &Env, id: &str) -> bool {
 fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
     let e = Env::new();
     e.set_sys(30_000, 45 * 1024);
-    ai(&e, true, 0.5, false);
-    let head = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
+    let head = sub(&e, "0", true, 512, &["sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
     let s = e.aq(&["status", &head.id()]);
     assert_eq!(s.one()["waiting_for"], serde_json::json!(["disk_full"]));
@@ -200,8 +195,7 @@ fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
     let human = e.command(&["status", &head.id(), "--human"]).output().unwrap();
     assert!(String::from_utf8_lossy(&human.stdout).contains("5.0 GB short, someone has to free up disk space"));
 
-    ai(&e, false, 0.5, false);
-    let small = e.aq(&["run", "--fresh", "--wait", "20", "--", "fake-task", "--secs", "0"]);
+    let small = sub(&e, "20", false, 512, &["fake-task", "--secs", "0"]);
     assert_eq!(small.status(), "ok", "低于底线只挡重任务，轻任务照跑");
     assert_eq!(e.aq(&["status", &head.id()]).status(), "queued");
 
@@ -213,13 +207,11 @@ fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
 #[test]
 fn blocked_task_reports_head_and_logs_how_long() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));
-    ai(&e, false, 4.0, false);
-    let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
+    let a = sub(&e, "0", false, 4096, &["fake-task", "--secs", "3"]);
     assert!(until(10, || running(&e) == 1));
-    let head = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
+    let head = sub(&e, "0", false, 4096, &["sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
-    ai(&e, false, 1.0, false);
-    let c = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0 --exit 0"]);
+    let c = sub(&e, "0", false, 1024, &["sh", "-c", "fake-task --secs 0 --exit 0"]);
     assert!(estimated(&e, &c.id()));
     let s = e.aq(&["status", &c.id()]);
     assert_eq!(s.one()["blocked_by"].as_str(), Some(head.id().as_str()), "{}", s.stdout);
@@ -239,10 +231,9 @@ fn blocked_task_reports_head_and_logs_how_long() {
 #[test]
 fn self_waiting_task_logs_what_it_waited_for() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));
-    ai(&e, false, 4.0, false);
-    let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
+    let a = sub(&e, "0", false, 4096, &["fake-task", "--secs", "3"]);
     assert!(until(10, || running(&e) == 1));
-    let b = e.aq(&["run", "--fresh", "--wait", "0", "--", "sh", "-c", "fake-task --secs 0"]);
+    let b = sub(&e, "0", false, 4096, &["sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &b.id()));
     e.aq(&["status", &a.id(), &b.id(), "--wait", "30"]);
     let log = e.aq_log();

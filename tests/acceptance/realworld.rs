@@ -5,42 +5,30 @@ use std::time::{Duration, Instant};
 
 use crate::support::*;
 
-fn heavy_ai(e: &Env) {
-    e.set_ai_output(r#"{"heavy": true, "mem_gb": 1, "disk_gb": 0, "net": false, "est_minutes": 1, "reason": "xcodebuild"}"#);
+/// 预填一次重任务实测（记账 1G）后在 cwd 提交 cmd。
+fn heavy_in(e: &Env, cwd: &std::path::Path, wait: &str, cmd: &[&str]) -> Res {
+    e.seed(cwd, cmd, true, 1024);
+    let mut args = vec!["run", "--wait", wait, "--"];
+    args.extend_from_slice(cmd);
+    e.aq_in(cwd, &args)
 }
 
-// CASE-QUEUE-1, CASE-REUSE-3
+// CASE-QUEUE-1
 #[test]
 fn two_release_worktrees_build_together_cargo_third() {
     let e = Env::new();
-    heavy_ai(&e);
     let repo = e.work().join("app-1.37");
     git_repo(&repo);
     let wt = e.work().join("app-1.36-extra");
     git(&repo, &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()]);
     let dd = |w: &std::path::Path| w.join("dd-marker").to_string_lossy().into_owned(); // 各 worktree 自己的绝对路径
-    let a = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "3", "--touch", &dd(&repo)]);
-    let b = e.aq_in(&wt, &["run", "--wait", "0", "--", "fake-task", "--secs", "3", "--touch", &dd(&wt)]);
-    assert_ne!(a.id(), b.id(), "CASE-REUSE-3 不同的绝对 derivedDataPath 不复用");
-    let c = e.aq_in(&repo, &["run", "--wait", "1", "--", "fake-task", "--secs", "1", "--exit", "0"]);
+    let a = heavy_in(&e, &repo, "0", &["fake-task", "--secs", "3", "--touch", &dd(&repo)]);
+    let b = heavy_in(&e, &wt, "0", &["fake-task", "--secs", "3", "--touch", &dd(&wt)]);
+    let c = heavy_in(&e, &repo, "1", &["fake-task", "--secs", "1", "--exit", "0"]);
     assert_eq!(c.status(), "queued", "cargo test 排第三");
     assert!(c.one()["next"].as_str().is_some_and(|n| n.starts_with(&format!("aq status {} --wait ", c.id()))));
     assert_eq!(e.q_i64("SELECT count(*) FROM executions WHERE status='running'"), 2, "两个 App 编译同时运行");
     assert_eq!(e.aq(&["status", &a.id(), &b.id(), &c.id(), "--wait", "30"]).code, 0);
-}
-
-// CASE-REUSE-1
-#[test]
-fn same_worktree_same_command_shares_result_and_log() {
-    let e = Env::new();
-    let repo = e.work().join("demo-ios");
-    git_repo(&repo);
-    let a = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "2"]);
-    let b = e.aq_in(&repo, &["run", "--wait", "30", "--", "fake-task", "--secs", "2"]);
-    let a = e.aq(&["status", &a.id(), "--wait", "30"]);
-    assert_eq!(b.one()["reused"], true);
-    assert_eq!((a.one()["status"].clone(), a.one()["log"].clone()), (b.one()["status"].clone(), b.one()["log"].clone()));
-    assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 1);
 }
 
 // CASE-RUN-4
@@ -124,12 +112,13 @@ fn forgotten_and_overnight_holds_reclaimed_without_residue() {
 #[test]
 fn eight_sessions_peak() {
     let e = Env::new();
-    heavy_ai(&e);
+    e.seed(&e.work(), &["fake-task", "--secs", "2"], true, 1024);
+    e.seed(&e.work(), &["sh", "-c", "sleep 1"], true, 1024);
     let mut kids = vec![];
     for i in 0..8 {
         kids.push(match i % 4 {
-            0 | 1 => e.spawn(&["run", "--fresh", "--wait", "60", "--", "fake-task", "--secs", "2"]),
-            2 => e.spawn(&["run", "--fresh", "--wait", "60", "--", "sh", "-c", "sleep 1"]),
+            0 | 1 => e.spawn(&["run", "--wait", "60", "--", "fake-task", "--secs", "2"]),
+            2 => e.spawn(&["run", "--wait", "60", "--", "sh", "-c", "sleep 1"]),
             _ => e.spawn(&["hold", "ios-sim", "--wait", "60"]),
         });
     }
@@ -152,33 +141,21 @@ fn eight_sessions_peak() {
 #[test]
 fn hung_build_times_out_and_queue_moves_on() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
-    heavy_ai(&e);
     e.env("AQ_T_TIMEOUT_MIN_S", "2").env("AQ_T_TIMEOUT_MAX_S", "2");
-    let hung = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1000"]);
-    let next = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "0"]);
+    let hung = heavy_in(&e, &e.work(), "0", &["fake-task", "--secs", "1000"]);
+    let next = heavy_in(&e, &e.work(), "0", &["fake-task", "--secs", "0"]);
     let s = e.aq(&["status", &hung.id(), &next.id(), "--wait", "30"]);
     assert_eq!((s.lines[0]["status"].as_str(), s.lines[1]["status"].as_str()), (Some("timeout"), Some("ok")));
 }
 
-// CASE-EST-1
+// CASE-EST-13, CASE-STATUS-4
 #[test]
-fn first_swift_uses_ai_then_measured_and_human_says_so() {
+fn first_swift_first_seen_then_measured_and_human_says_so() {
     let e = Env::new();
     let a = e.aq(&["run", "--", "fake-task", "--mem", "30M"]);
-    assert!(e.aq(&["status", &a.id(), "--human"]).stdout.contains("estimate from AI estimate"));
-    let calls = e.ai_calls();
+    assert!(e.aq(&["status", &a.id(), "--human"]).stdout.contains("estimate from first seen (booked as light)"));
     let b = e.aq(&["run", "--", "fake-task", "--mem", "30M"]);
-    assert_eq!(e.ai_calls(), calls);
     assert!(e.aq(&["status", &b.id(), "--human"]).stdout.contains("estimate from measurements"));
-}
-
-// CASE-REUSE-4
-#[test]
-fn scratch_dir_not_git_runs_without_reuse() {
-    let e = Env::new();
-    let r = e.aq(&["run", "--", "true"]);
-    assert_eq!(r.status(), "ok");
-    assert_eq!(e.q_i64("SELECT hash IS NULL AND fingerprint IS NULL FROM executions"), 1, "CASE-REUSE-4");
 }
 
 #[derive(serde::Deserialize)]
@@ -193,20 +170,23 @@ struct Job {
 #[test]
 fn replay_busiest_two_hours_at_120x() {
     let e = Env::new();
-    heavy_ai(&e);
     let text = std::fs::read_to_string(support_dir().join("replay-window.json")).unwrap();
     let jobs: Vec<Job> = serde_json::from_str(&text).unwrap();
     let speed = 120.0;
+    let secs: Vec<String> = jobs.iter().map(|j| format!("{:.2}", j.dur_s / speed)).collect();
+    for s in &secs {
+        e.seed(&e.work(), &["fake-task", "--secs", s, "--mem", "20M"], true, 1024);
+        // 各条编译都按重任务记账
+    }
     let t0 = Instant::now();
     let mut ids = vec![];
     let mut max = 0;
-    for j in &jobs {
+    for (j, secs) in jobs.iter().zip(&secs) {
         while t0.elapsed().as_secs_f64() < j.at_s / speed {
             max = max.max(e.q_i64("SELECT count(*) FROM executions WHERE status='running' AND heavy=1"));
             std::thread::sleep(Duration::from_millis(20));
         }
-        let secs = format!("{:.2}", j.dur_s / speed);
-        ids.push(e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", &secs, "--mem", "20M"]).id());
+        ids.push(e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", secs, "--mem", "20M"]).id());
     }
     while e.q_i64("SELECT count(*) FROM executions WHERE status IN ('queued','running')") > 0 && t0.elapsed() < Duration::from_secs(180) {
         max = max.max(e.q_i64("SELECT count(*) FROM executions WHERE status='running' AND heavy=1"));
@@ -215,7 +195,7 @@ fn replay_busiest_two_hours_at_120x() {
     assert!(max <= 2, "运行中的重任务 {max}");
     let waits: Vec<i64> = {
         let db = e.db();
-        let mut q = db.prepare("SELECT started_at - submitted_at FROM executions WHERE status = 'ok'").unwrap();
+        let mut q = db.prepare("SELECT started_at - submitted_at FROM executions WHERE status = 'ok' AND id NOT LIKE 'ex_seed%'").unwrap();
         q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
     };
     assert_eq!(waits.len(), jobs.len(), "全部成功");
@@ -245,22 +225,24 @@ fn ideal_fifo_mean_wait(jobs: &[Job], n: usize) -> f64 {
 #[ignore]
 fn replay_full_month_at_1000x() {
     let e = Env::new();
-    heavy_ai(&e);
     let text = std::fs::read_to_string(support_dir().join("replay-month.json")).unwrap();
     let mut jobs: Vec<Job> = serde_json::from_str(&text).unwrap();
     for j in &mut jobs {
         j.dur_s = j.dur_s.min(7200.0);
     }
     let speed = 1000.0;
+    let secs: Vec<String> = jobs.iter().map(|j| format!("{:.3}", j.dur_s / speed)).collect();
+    for s in &secs {
+        e.seed(&e.work(), &["fake-task", "--secs", s, "--mem", "20M"], true, 1024);
+    }
     let t0 = Instant::now();
     let mut max = 0;
-    for j in &jobs {
+    for (j, secs) in jobs.iter().zip(&secs) {
         while t0.elapsed().as_secs_f64() < j.at_s / speed {
             max = max.max(e.q_i64("SELECT count(*) FROM executions WHERE status='running' AND heavy=1"));
             std::thread::sleep(Duration::from_millis(50));
         }
-        let secs = format!("{:.3}", j.dur_s / speed);
-        e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", &secs, "--mem", "20M"]);
+        e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", secs, "--mem", "20M"]);
     }
     while e.q_i64("SELECT count(*) FROM executions WHERE status IN ('queued','running')") > 0 {
         max = max.max(e.q_i64("SELECT count(*) FROM executions WHERE status='running' AND heavy=1"));
@@ -269,7 +251,8 @@ fn replay_full_month_at_1000x() {
     let failed = e.q_i64("SELECT count(*) FROM executions WHERE status <> 'ok'");
     let waits: Vec<i64> = {
         let db = e.db();
-        let mut q = db.prepare("SELECT started_at - submitted_at FROM executions ORDER BY submitted_at").unwrap();
+        let mut q =
+            db.prepare("SELECT started_at - submitted_at FROM executions WHERE id NOT LIKE 'ex_seed%' ORDER BY submitted_at").unwrap();
         q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
     };
     let mut sorted = waits.clone();

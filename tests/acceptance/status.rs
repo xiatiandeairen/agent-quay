@@ -164,20 +164,6 @@ fn top_draws_one_frame_when_not_a_terminal() {
     assert_eq!(e.aq(&["cancel", &q.id()]).code, 0);
 }
 
-// CASE-STATUS-3
-#[test]
-fn reused_only_in_run_output() {
-    let e = Env::new();
-    let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "3"]);
-    assert!(r.one().get("reused").is_none(), "aq run 没共用时不带 reused：{}", r.stdout);
-    let s = e.aq(&["status", &r.id()]);
-    assert!(s.one().get("reused").is_none(), "status 不带 reused：{}", s.stdout);
-    let all = e.aq(&["status"]);
-    assert!(all.lines[1..].iter().all(|l| l.get("reused").is_none()), "{}", all.stdout);
-    let c = e.aq(&["cancel", &r.id()]);
-    assert!(c.one().get("reused").is_none(), "cancel 不带 reused：{}", c.stdout);
-}
-
 // 表外：aq.log 的删除记录按设备类型措辞（排查用，不是需求行为）
 #[test]
 fn deletion_note_names_the_device_type() {

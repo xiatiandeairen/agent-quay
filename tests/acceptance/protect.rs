@@ -14,7 +14,7 @@ const SHOW_NICE: &str = "ps -o nice= -p $$; sh -c 'ps -o nice= -p $$'";
 #[test]
 fn command_and_children_run_at_nice_10() {
     let e = Env::new();
-    let r = e.aq(&["run", "--fresh", "--", "sh", "-c", SHOW_NICE]);
+    let r = e.aq(&["run", "--", "sh", "-c", SHOW_NICE]);
     assert_eq!(r.status(), "ok", "{}", r.stdout);
     let v: Vec<String> = log_text(&e, &r).split_whitespace().map(String::from).collect();
     assert_eq!(v, vec!["10", "10"], "命令和它的子进程都是 nice 10");
@@ -24,7 +24,7 @@ fn command_and_children_run_at_nice_10() {
 #[test]
 fn nice_config_zero_and_out_of_range() {
     let e = Env::with_config(&format!("nice = 0\n{DEFAULT_CONFIG}"));
-    let r = e.aq(&["run", "--fresh", "--", "sh", "-c", SHOW_NICE]);
+    let r = e.aq(&["run", "--", "sh", "-c", SHOW_NICE]);
     let v: Vec<String> = log_text(&e, &r).split_whitespace().map(String::from).collect();
     assert_eq!(v, vec!["0", "0"], "nice = 0 不降");
     e.write_config(&format!("nice = 25\n{DEFAULT_CONFIG}"));

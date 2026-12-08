@@ -9,8 +9,12 @@ fn env() -> Env {
     e
 }
 
-fn ai(e: &Env, heavy: bool) {
-    e.set_ai_output(&format!(r#"{{"heavy": {heavy}, "mem_gb": 0.5, "disk_gb": 0, "net": false, "est_minutes": 1, "reason": "x"}}"#));
+/// 预填一次重任务实测（记账 512MB）后提交 cmd，不等。
+fn heavy_run(e: &Env, cmd: &[&str]) -> Res {
+    e.seed(&e.work(), cmd, true, 512);
+    let mut args = vec!["run", "--wait", "0", "--"];
+    args.extend_from_slice(cmd);
+    e.aq(&args)
 }
 
 /// 评估完成前 heavy 为空，记作 -1。
@@ -27,16 +31,15 @@ const CMD: [&str; 5] = ["fake-task", "--cpu-from", "../cores", "--secs", "4"];
 
 fn same_cmd(e: &Env, cores: u32, wait: &str) -> Res {
     std::fs::write(e.path("cores"), cores.to_string()).unwrap();
-    let mut args = vec!["run", "--fresh", "--wait", wait, "--"];
+    let mut args = vec!["run", "--wait", wait, "--"];
     args.extend_from_slice(&CMD);
     e.aq(&args)
 }
 
-/// 判轻放行的新命令：AI 评估为轻，实际占 cores 核。
+/// 判轻放行的新命令（首次见到按轻任务），实际占 cores 核。
 fn hog(e: &Env, cores: u32, extra: &[&str]) -> Res {
-    ai(e, false);
     std::fs::write(e.path("cores"), cores.to_string()).unwrap();
-    let mut args = vec!["run", "--fresh", "--wait", "0", "--", "fake-task", "--cpu-from", "../cores"];
+    let mut args = vec!["run", "--wait", "0", "--", "fake-task", "--cpu-from", "../cores"];
     args.extend_from_slice(extra);
     e.aq(&args)
 }
@@ -49,7 +52,6 @@ fn heavy_running(e: &Env) -> i64 {
 #[test]
 fn light_by_history_heavy_now_is_reclassified() {
     let e = env();
-    ai(&e, false);
     for _ in 0..3 {
         assert_eq!(same_cmd(&e, 0, "30").status(), "ok");
     }
@@ -72,15 +74,13 @@ fn light_by_history_heavy_now_is_reclassified() {
 #[test]
 fn reclassified_task_blocks_new_heavy_until_slots_free() {
     let e = env();
-    ai(&e, true);
-    let h1 = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "6"]);
-    let h2 = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "6"]);
+    let h1 = heavy_run(&e, &["fake-task", "--secs", "6"]);
+    let h2 = heavy_run(&e, &["fake-task", "--secs", "6"]);
     assert!(until(10, || heavy_running(&e) == 2));
     let x = hog(&e, 4, &["--secs", "12"]);
     assert!(until(5, || e.aq(&["status", &x.id()]).status() == "running"), "名额满也照样放行（判轻）");
     assert!(until(6, || heavy_of(&e, &x.id()) == 1));
-    ai(&e, true);
-    let y = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]);
+    let y = heavy_run(&e, &["fake-task", "--secs", "1"]);
     std::thread::sleep(std::time::Duration::from_millis(500));
     let s = e.aq(&["status", &y.id(), "--human"]);
     assert!(s.stdout.contains("heavy slot"), "{}", s.stdout);
@@ -95,9 +95,8 @@ fn reclassified_task_blocks_new_heavy_until_slots_free() {
 #[test]
 fn truly_light_task_runs_when_heavy_slots_full() {
     let e = env();
-    ai(&e, true);
     for _ in 0..2 {
-        e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "8"]);
+        heavy_run(&e, &["fake-task", "--secs", "8"]);
     }
     assert!(until(10, || heavy_running(&e) == 2));
     let l = hog(&e, 1, &["--secs", "4"]);
@@ -122,8 +121,7 @@ fn reclassification_never_reverts() {
 #[test]
 fn short_lived_children_are_measured() {
     let e = env();
-    ai(&e, false);
-    let r = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--burst", "4", "--secs", "6"]);
+    let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--burst", "4", "--secs", "6"]);
     assert!(until(10, || heavy_of(&e, &r.id()) == 1), "不断起停的短命子进程也测到 ≥ 2 核：{}", e.aq_log());
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
 }
@@ -142,8 +140,7 @@ fn cpu_in_other_process_group_is_measured() {
 #[test]
 fn memory_in_other_process_group_is_counted() {
     let e = env();
-    ai(&e, false);
-    let r = e.aq(&["run", "--fresh", "--", "fake-task", "--kids", "2", "--kid-mem", "200M", "--other-group", "--secs", "3"]);
+    let r = e.aq(&["run", "--", "fake-task", "--kids", "2", "--kid-mem", "200M", "--other-group", "--secs", "3"]);
     assert_eq!(r.status(), "ok");
     let peak = e.q_i64(&format!("SELECT peak_mem_mb FROM executions WHERE id = '{}'", r.id()));
     assert!(peak >= 380, "2 个各占 200M 的子进程合计计入峰值，实测 {peak}M");

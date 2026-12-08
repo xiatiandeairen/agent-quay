@@ -1,26 +1,15 @@
-//! 复用。环境 。
-//! 用「同时提交、看是否挂到同一次执行」黑盒判断 hash 是否相同。
+//! 内容指纹与 content_changed；同一条命令同时提交不合并。
 
 use std::path::Path;
 
 use crate::support::*;
 
-/// 在 a、b 两处各提交一条命令（先 a 再 b，a 还在跑时提交 b），返回 b 是否复用了 a。
-fn merged(e: &Env, a: (&Path, &[&str]), b: (&Path, &[&str])) -> bool {
-    let mut aa = vec!["run", "--wait", "0", "--"];
-    aa.extend_from_slice(a.1);
-    let ra = e.aq_in(a.0, &aa);
-    let mut bb = vec!["run", "--wait", "0", "--"];
-    bb.extend_from_slice(b.1);
-    let rb = e.aq_in(b.0, &bb);
-    let same = rb.id() == ra.id();
-    assert_eq!(rb.one()["reused"].as_bool().unwrap_or(false), same, "共用时 reused=true，否则不带");
-    e.aq(&["cancel", &ra.id()]);
-    e.aq(&["cancel", &rb.id()]);
-    same
+/// 在 dir 里跑一次 `true`，返回这次执行记下的内容指纹（不在 git 里为 None）。
+fn fp(e: &Env, dir: &Path) -> Option<String> {
+    let r = e.aq_in(dir, &["run", "--", "true"]);
+    assert_eq!(r.status(), "ok", "{}", r.stdout);
+    e.q_str(&format!("SELECT fingerprint FROM executions WHERE id='{}'", r.id()))
 }
-
-const CMD: &[&str] = &["fake-task", "--secs", "20"];
 
 fn worktree(repo: &Path, name: &str) -> std::path::PathBuf {
     let wt = repo.parent().unwrap().join(name);
@@ -28,17 +17,19 @@ fn worktree(repo: &Path, name: &str) -> std::path::PathBuf {
     wt
 }
 
-// CASE-REUSE-1, CASE-REUSE-2
+// CASE-REUSE-2
 #[test]
-fn same_commit_clean_merges_across_worktrees() {
+fn same_commit_clean_same_fingerprint_across_worktrees() {
     let e = Env::new();
     let repo = e.work().join("repo");
     git_repo(&repo);
-    assert!(merged(&e, (&repo, CMD), (&repo, CMD)), "CASE-REUSE-1");
     let wt = worktree(&repo, "wt2");
-    assert!(merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-1");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
     std::fs::write(wt.join("a.txt"), "changed\n").unwrap();
-    assert!(!merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    let nogit = e.work().join("nogit");
+    std::fs::create_dir_all(&nogit).unwrap();
+    assert_eq!(fp(&e, &nogit), None, "CASE-REUSE-2 不在 git 里没有指纹");
 }
 
 // CASE-REUSE-2
@@ -50,7 +41,7 @@ fn identical_dirty_and_revert() {
     let wt = worktree(&repo, "wt2");
     std::fs::write(repo.join("a.txt"), "same edit\n").unwrap();
     std::fs::write(wt.join("a.txt"), "same edit\n").unwrap();
-    assert!(merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-2");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
     std::fs::write(repo.join("a.txt"), "hello\n").unwrap();
     std::fs::write(wt.join("a.txt"), "hello\n").unwrap();
     let r = e.aq_in(&repo, &["run", "--wait", "0", "--", "true"]);
@@ -67,9 +58,9 @@ fn untracked_counts_ignored_does_not() {
     let wt = worktree(&repo, "wt2");
     std::fs::create_dir_all(wt.join("build")).unwrap();
     std::fs::write(wt.join("build/out.o"), "x").unwrap();
-    assert!(merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-2");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
     std::fs::write(wt.join("notes.md"), "n").unwrap();
-    assert!(!merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
 }
 
 // CASE-REUSE-2
@@ -97,41 +88,6 @@ fn submodule_change_counts() {
     assert!(fp1.contains("dirty"), "CASE-REUSE-2 子模块改动要进指纹：{fp1}");
 }
 
-// CASE-REUSE-3
-#[test]
-fn cwd_and_argv_text() {
-    let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let sub = repo.join("Modules");
-    std::fs::create_dir_all(&sub).unwrap();
-    assert!(!merged(&e, (&repo, CMD), (&sub, CMD)), "CASE-REUSE-3");
-    assert!(
-        !merged(&e, (&repo, &["fake-task", "--secs", "20", "--exit", "0"]), (&repo, &["fake-task", "--secs", "20", "--exit", "1"])),
-        "CASE-REUSE-3"
-    );
-    assert!(
-        !merged(&e, (&repo, &["fake-task", "--secs", "20", "--exit", "0"]), (&repo, &["fake-task", "--exit", "0", "--secs", "20"])),
-        "CASE-REUSE-3"
-    );
-}
-
-// CASE-REUSE-3
-#[test]
-fn session_path_differs_env_ignored() {
-    let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let a = ["fake-task", "--secs", "20", "--touch", "/private/tmp/s1/x"];
-    let b = ["fake-task", "--secs", "20", "--touch", "/private/tmp/s2/x"];
-    assert!(!merged(&e, (&repo, &a), (&repo, &b)), "CASE-REUSE-3");
-    let ra = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "20"]);
-    e.env("DEVELOPER_DIR", "/elsewhere");
-    let rb = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "20"]);
-    assert_eq!(ra.id(), rb.id(), "CASE-REUSE-3 环境变量不进 hash");
-    e.aq(&["cancel", &ra.id()]);
-}
-
 // CASE-REUSE-2
 #[test]
 fn rebased_same_content_different_sha() {
@@ -154,39 +110,18 @@ fn rebased_same_content_different_sha() {
             "--date=2001-01-01T00:00:00",
         ],
     );
-    assert!(!merged(&e, (&repo, CMD), (&wt, CMD)), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
 }
 
-// CASE-REUSE-4
+// CASE-RUN-11
 #[test]
-fn fresh_and_finished() {
-    let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let first = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "20"]);
-    let fresh = e.aq_in(&repo, &["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "20"]);
-    assert_ne!(fresh.id(), first.id(), "CASE-REUSE-4/CASE-REUSE-4 --fresh 新开执行");
-    assert_eq!(e.q_i64(&format!("SELECT hash IS NULL FROM executions WHERE id='{}'", fresh.id())), 1);
-    assert_eq!(e.q_i64(&format!("SELECT fingerprint IS NOT NULL FROM executions WHERE id='{}'", fresh.id())), 1, "CASE-REUSE-4");
-    let plain = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "20"]);
-    assert_eq!(plain.id(), first.id(), "CASE-REUSE-4 不带 --fresh 的挂到最早那次");
-    e.aq(&["cancel", &first.id()]);
-    e.aq(&["cancel", &fresh.id()]);
-    let done = e.aq_in(&repo, &["run", "--", "true"]);
-    let again = e.aq_in(&repo, &["run", "--", "true"]);
-    assert_ne!(done.id(), again.id(), "CASE-REUSE-4/CASE-REUSE-4 已结束的不复用");
-    assert!(again.one().get("reused").is_none());
-}
-
-// CASE-REUSE-1
-#[test]
-fn many_worktrees_same_content_run_once() {
+fn same_command_at_once_runs_every_time() {
     let e = Env::new();
     let repo = e.work().join("repo");
     git_repo(&repo);
     let count = e.path("count");
-    let mut dirs = vec![repo.clone()];
-    for i in 0..5 {
+    let mut dirs = vec![repo.clone(), repo.clone()];
+    for i in 0..4 {
         dirs.push(worktree(&repo, &format!("wt{i}")));
     }
     let cmd = ["run", "--wait", "30", "--", "fake-task", "--secs", "2", "--count", count.to_str().unwrap()];
@@ -200,10 +135,10 @@ fn many_worktrees_same_content_run_once() {
         .collect();
     let outs: Vec<Res> = kids.into_iter().map(|k| parse(k.wait_with_output().unwrap())).collect();
     let ids: std::collections::HashSet<String> = outs.iter().map(|o| o.id()).collect();
-    assert_eq!(ids.len(), 1, "只执行一次");
+    assert_eq!(ids.len(), 6, "每次提交各是一次执行");
     assert!(outs.iter().all(|o| o.status() == "ok"));
-    assert_eq!(outs.iter().filter(|o| o.one().get("reused").is_none()).count(), 1);
-    assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 1, "计数文件 = 1");
+    assert!(outs.iter().all(|o| o.one().get("reused").is_none()), "输出不带 reused");
+    assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 6, "命令执行了 6 次");
 }
 
 // CASE-REUSE-5
@@ -241,7 +176,7 @@ fn fingerprint_never_touches_index_or_lock() {
 
 // CASE-RUN-3
 #[test]
-fn odd_cwd_and_argv_run_verbatim_and_hash_stable() {
+fn odd_cwd_and_argv_run_verbatim() {
     let e = Env::new();
     let dir = e.work().join("目录 with space");
     git_repo(&dir);
@@ -249,19 +184,4 @@ fn odd_cwd_and_argv_run_verbatim_and_hash_stable() {
     let r = e.aq_in(&dir, &["run", "--", "printf", "%s", arg]);
     assert_eq!(r.status(), "ok");
     assert_eq!(std::fs::read_to_string(r.one()["log"].as_str().unwrap()).unwrap(), arg);
-    assert!(merged(&e, (&dir, &["fake-task", "--secs", "20", "--touch", arg]), (&dir, &["fake-task", "--secs", "20", "--touch", arg])));
-}
-
-// CASE-REUSE-1
-#[test]
-fn reuse_is_logged_on_the_shared_execution() {
-    let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let a = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "3"]);
-    let b = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "3"]);
-    assert_eq!(b.id(), a.id());
-    let log = e.aq_log();
-    assert_eq!(log.lines().filter(|l| l.contains(&a.id()) && l.contains("reused by a new submission")).count(), 1, "{log}");
-    e.aq(&["status", &a.id(), "--wait", "20"]);
 }

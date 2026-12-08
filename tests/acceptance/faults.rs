@@ -86,10 +86,11 @@ fn killing_foreground_does_not_stop_task() {
 #[test]
 fn queued_runner_killed_respawned_keeps_position() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
-    e.set_ai_output(r#"{"heavy": true, "mem_gb": 1, "disk_gb": 0, "net": false, "est_minutes": 1, "reason": "x"}"#);
-    let a = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "2"]);
-    let b = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]);
-    let c = e.aq(&["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "1"]);
+    e.seed(&e.work(), &["fake-task", "--secs", "2"], true, 1024);
+    e.seed(&e.work(), &["fake-task", "--secs", "1"], true, 1024);
+    let a = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "2"]);
+    let b = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
+    let c = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
     assert!(until(10, || e.aq(&["status", &b.id()]).status() == "queued" && runner_pid(&b.id()).is_some()));
     let sub0 = e.q_i64(&format!("SELECT submitted_at FROM executions WHERE id='{}'", b.id()));
     kill9(&runner_pid(&b.id()).unwrap());
@@ -98,7 +99,7 @@ fn queued_runner_killed_respawned_keeps_position() {
     e.aq(&["status", &a.id(), &b.id(), &c.id(), "--wait", "30"]);
     let order: Vec<String> = {
         let db = e.db();
-        let mut q = db.prepare("SELECT id FROM executions ORDER BY started_at").unwrap();
+        let mut q = db.prepare("SELECT id FROM executions WHERE id NOT LIKE 'ex_seed%' ORDER BY started_at").unwrap();
         q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
     };
     assert_eq!(order, [a.id(), b.id(), c.id()], "排队位置不变");

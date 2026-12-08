@@ -32,28 +32,24 @@ fn set(v: &[Option<String>]) -> Vec<bool> {
     v.iter().map(Option::is_some).collect()
 }
 
-// CASE-STORE-1, CASE-EST-3
+// CASE-STORE-1
 #[test]
 fn exec_fields_per_step() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
-    e.set_ai("fail");
     let repo = e.work().join("repo");
     git_repo(&repo);
-    let blocker = e.aq_in(&repo, &["run", "--fresh", "--wait", "0", "--", "fake-task", "--secs", "3"]);
+    let blocker = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "3"]);
     let r = e.aq_in(&repo, &["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
     let q = format!(
-        "SELECT hash, fingerprint, cwd, argv, profile_key, submitted_at, started_at, pgid, exit_code FROM executions WHERE id='{}'",
+        "SELECT fingerprint, cwd, argv, profile_key, submitted_at, started_at, pgid, exit_code FROM executions WHERE id='{}'",
         r.id()
     );
     let v = set(&row(&e, &q));
-    assert_eq!(v, [true, true, true, true, true, true, false, false, false], "CASE-STORE-1 提交后");
+    assert_eq!(v, [true, true, true, true, true, false, false, false], "CASE-STORE-1 提交后");
     assert!(
-        until(10, || set(&row(&e, &format!("SELECT heavy, mem_mb, uses_net, timeout_s FROM executions WHERE id='{}'", r.id())))
-            .iter()
-            .all(|x| *x)),
+        until(10, || set(&row(&e, &format!("SELECT heavy, mem_mb, timeout_s FROM executions WHERE id='{}'", r.id()))).iter().all(|x| *x)),
         "CASE-STORE-1 资源评估已写入"
     );
-    assert_eq!(e.q_i64("SELECT count(*) FROM profiles"), 0, "CASE-EST-3 AI 失败不写 profiles");
     assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));
     let v = set(&row(&e, &format!("SELECT started_at, pgid, pgid_started_at FROM executions WHERE id='{}'", r.id())));
     assert_eq!(v, [true, true, true], "CASE-STORE-1 放行");
@@ -63,36 +59,6 @@ fn exec_fields_per_step() {
         &format!("SELECT finished_at, exit_code, peak_mem_mb, cpu_avg_cores, content_changed FROM executions WHERE id='{}'", r.id()),
     ));
     assert_eq!(v, [true; 5], "CASE-STORE-1 结束");
-}
-
-// CASE-REUSE-1
-#[test]
-fn same_hash_no_new_row() {
-    let e = Env::new();
-    let repo = e.work().join("repo");
-    git_repo(&repo);
-    let kids: Vec<_> = (0..6)
-        .map(|_| {
-            let mut c = e.command(&["run", "--wait", "0", "--", "fake-task", "--secs", "5"]);
-            c.current_dir(&repo).stdout(std::process::Stdio::piped());
-            c.spawn().unwrap()
-        })
-        .collect();
-    let outs: Vec<Res> = kids.into_iter().map(|k| parse(k.wait_with_output().unwrap())).collect();
-    assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 1);
-    assert_eq!(outs.iter().filter(|o| o.one()["reused"] == true).count(), 5);
-    e.aq(&["cancel", &outs[0].id()]);
-}
-
-// CASE-EST-1, CASE-EST-5
-#[test]
-fn ai_success_writes_profile_then_measured_wins() {
-    let e = Env::new();
-    e.aq(&["run", "--", "fake-task", "--mem", "50M"]);
-    assert_eq!(e.q_i64("SELECT count(*) FROM profiles"), 1, "CASE-EST-1 AI 成功写 profiles");
-    let r = e.aq(&["run", "--", "fake-task", "--mem", "50M"]);
-    let ai_mem = e.q_i64("SELECT mem_mb FROM profiles");
-    assert_ne!(e.q_i64(&format!("SELECT mem_mb FROM executions WHERE id='{}'", r.id())), ai_mem, "CASE-EST-5 有实测就不用 profiles");
 }
 
 // CASE-STORE-1
@@ -187,7 +153,7 @@ fn release_racing_reclaim_single_end() {
 fn log_total_over_cap_deletes_oldest_finished() {
     let e = Env::new();
     e.env("AQ_T_LOG_TOTAL_MB", "1");
-    let ids: Vec<String> = (0..4).map(|_| e.aq(&["run", "--fresh", "--", "fake-task", "--out", "400000"]).id()).collect();
+    let ids: Vec<String> = (0..4).map(|_| e.aq(&["run", "--", "fake-task", "--out", "400000"]).id()).collect();
     let exists: Vec<bool> = ids.iter().map(|id| e.state().join(format!("logs/{id}.log")).exists()).collect();
     assert!(!exists[0] && exists[3], "最旧的已结束日志被删：{exists:?}");
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 4, "执行记录保留");
@@ -197,24 +163,21 @@ fn log_total_over_cap_deletes_oldest_finished() {
 #[test]
 fn finished_run_sweeps_stale_locks() {
     let e = Env::new();
-    let first = e.aq(&["run", "--fresh", "--", "fake-task"]).id();
+    let first = e.aq(&["run", "--", "fake-task"]).id();
     let locks = e.state().join("locks");
     std::fs::create_dir_all(&locks).unwrap();
     let make = |name: &str, hours_ago: u64| {
         let f = std::fs::File::create(locks.join(name)).unwrap();
         f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(hours_ago * 3600)).unwrap();
     };
-    let gone = [format!("{first}.lock"), "ex_ghost.lock".into(), "hd_ghost.lock".into(), "ai-old.lock".into(), "ai-old.failed".into()];
-    let kept = ["ex_busy.lock", "ai-new.lock", "ai-new.failed", "simgc.lock"];
-    for n in &gone {
+    let gone = [format!("{first}.lock"), "ex_ghost.lock".into(), "hd_ghost.lock".into()];
+    let kept = ["ex_busy.lock", "simgc.lock"];
+    for n in gone.iter().map(String::as_str).chain(kept) {
         make(n, 2);
-    }
-    for n in kept {
-        make(n, if n.starts_with("ai-") { 0 } else { 2 });
     }
     let busy = std::fs::OpenOptions::new().write(true).open(locks.join("ex_busy.lock")).unwrap();
     busy.try_lock().unwrap();
-    e.aq(&["run", "--fresh", "--", "fake-task"]).id();
+    e.aq(&["run", "--", "fake-task"]).id();
     assert!(until(10, || gone.iter().all(|n| !locks.join(n).exists())), "过期的锁被删");
     for n in kept {
         assert!(locks.join(n).exists(), "{n} 保留");

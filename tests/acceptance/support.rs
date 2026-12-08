@@ -1,5 +1,5 @@
 #![allow(dead_code)] // 各功能测试文件只用到其中一部分辅助函数
-//! 验收测试环境：每个测试一个独立的 XDG 目录、假 simctl、假 AI CLI、可改的系统资源覆盖文件。
+//! 验收测试环境：每个测试一个独立的 XDG 目录、假 simctl、可改的系统资源覆盖文件。
 //! 通过环境变量注入假件，按 aq 命令黑盒测试。
 
 use std::path::{Path, PathBuf};
@@ -69,7 +69,6 @@ impl Res {
 pub const DEFAULT_CONFIG: &str = r#"heavy_slots = 2
 mem = "28G"
 disk_floor = "50G"
-net_slots = 3
 [ios-sim]
 mem = "3G"
 [android-emu]
@@ -89,12 +88,11 @@ impl Env {
     pub fn with_config(cfg: &str) -> Env {
         let dir = tempfile::Builder::new().prefix("aqt").tempdir().expect("tempdir");
         let e = Env { dir, extra: Default::default(), user_text: Default::default() };
-        for d in ["cfg/aq", "st", "sim", "emu/running", "browser/sessions", "ai", "work", "dev"] {
+        for d in ["cfg/aq", "st", "sim", "emu/running", "browser/sessions", "work", "dev"] {
             std::fs::create_dir_all(e.path(d)).expect("mkdir");
         }
         e.fake_android_sdk();
-        let ai = support_dir().join("fake-ai");
-        e.write_config(&format!("ai_cli = \"{}\"\n{cfg}", ai.display()));
+        e.write_config(cfg);
         e.set_sys(30_000, 500_000);
         e
     }
@@ -170,16 +168,6 @@ impl Env {
         std::fs::write(self.path("sys.json"), v.to_string()).expect("sys");
     }
 
-    pub fn set_ai(&self, mode: &str) {
-        std::fs::write(self.path("ai/mode"), mode).expect("ai mode");
-    }
-    pub fn set_ai_output(&self, json: &str) {
-        std::fs::write(self.path("ai/ok.json"), json).expect("ai out");
-    }
-    pub fn ai_calls(&self) -> usize {
-        std::fs::read_to_string(self.path("ai/calls")).map(|s| s.lines().count()).unwrap_or(0)
-    }
-
     /// 用指向 /bin/bash 的符号链接冒充一个进程（argv[0] 为 name），带上 aq 的测试环境和 envs，执行 inner。
     /// 不能复制 /bin/sh：macOS 拒绝运行复制出来的系统程序，还会卡住同时启动的其他进程。
     pub fn as_process(&self, name: &str, envs: &[(&str, &str)], inner: &str) -> std::process::Child {
@@ -233,14 +221,10 @@ impl Env {
             .env("FAKE_DEV_DIR", self.path("dev"))
             .env("AQ_AGENT_BROWSER", support_dir().join("fake-agent-browser"))
             .env("FAKE_BROWSER_DIR", self.path("browser"))
-            .env("FAKE_AI_DIR", self.path("ai"))
             .env("AQ_SYS_OVERRIDE", self.path("sys.json"))
             .env("AQ_T_POLL_MS", "100")
             .env("AQ_T_KILL_GRACE_MS", "1000")
             .env("AQ_T_SIMGC_S", "1")
-            .env("AQ_T_AI_TIMEOUT_S", "3")
-            // 首次见到的命令同步等假 AI：多数用例用假 AI 的输出设定首次资源。CASE-EST-13 设为 0 验正式行为
-            .env("AQ_T_AI_BLOCKING", "1")
             .env("TMPDIR", self.dir.path());
         for (k, v) in self.extra.borrow().iter() {
             c.env(k, v);
