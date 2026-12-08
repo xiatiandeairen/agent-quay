@@ -7,7 +7,7 @@ fn sys() -> SysSample {
     SysSample { mem_total_mb: 36_000, mem_avail_mb: 30_000, disk_total_mb: 1_000_000, disk_free_mb: 500_000, ..SysSample::default() }
 }
 fn ex(id: &str, heavy: bool, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem, disk_mb: 0, uses_net: false }) }
+    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem, uses_net: false }) }
 }
 fn hold(id: &str, devices: Vec<DeviceType>, accounts: &[&str]) -> Item {
     let accounts = accounts.iter().map(|s| s.to_string()).collect();
@@ -47,7 +47,7 @@ fn actual_memory_limits() {
 #[test]
 fn actual_check_subtracts_booked_but_unused() {
     let mut l = Ledger::default();
-    l.add_exec(&Resources { heavy: false, mem_mb: 10_000, disk_mb: 0, uses_net: false }, 1_000);
+    l.add_exec(&Resources { heavy: false, mem_mb: 10_000, uses_net: false }, 1_000);
     let s = SysSample { mem_avail_mb: 15_000, ..sys() };
     // 实际余量 15000 − 未用上的 9000 = 6000
     let r = admit(&[ex("a", false, 7_000)], l, &cap(), &s);
@@ -57,11 +57,10 @@ fn actual_check_subtracts_booked_but_unused() {
 // CASE-QUEUE-2
 #[test]
 fn disk_floor_and_net_slots() {
-    let s = SysSample { disk_free_mb: 50 * 1024, ..sys() };
-    let item = Item { id: "d".into(), demand: Demand::Exec(Resources { heavy: false, mem_mb: 1, disk_mb: 1, uses_net: false }) };
-    assert!(admit(&[item], Ledger::default(), &cap(), &s).admitted.is_empty());
+    let s = SysSample { disk_free_mb: 50 * 1024 - 1, ..sys() };
+    assert!(admit(&[ex("d", true, 1)], Ledger::default(), &cap(), &s).admitted.is_empty());
     let l = Ledger { net: 3, ..Ledger::default() };
-    let item = Item { id: "n".into(), demand: Demand::Exec(Resources { heavy: false, mem_mb: 1, disk_mb: 0, uses_net: true }) };
+    let item = Item { id: "n".into(), demand: Demand::Exec(Resources { heavy: false, mem_mb: 1, uses_net: true }) };
     assert!(admit(&[item], l, &cap(), &sys()).admitted.is_empty());
 }
 
@@ -128,7 +127,7 @@ fn more_phones_than_list() {
 // CASE-EST-9
 #[test]
 fn exec_over_capacity() {
-    let d = Demand::Exec(Resources { heavy: true, mem_mb: 40_000, disk_mb: 0, uses_net: false });
+    let d = Demand::Exec(Resources { heavy: true, mem_mb: 40_000, uses_net: false });
     assert!(unschedulable(&d, &cap()).is_some());
 }
 
@@ -224,9 +223,6 @@ fn simulator_count_limit() {
     assert!(unschedulable(&hold("x", vec![DeviceType::IosSim; 3], &[]).demand, &c).is_some(), "一次要的超过上限：拒绝");
 }
 
-fn exd(id: &str, heavy: bool, mem: i64, disk: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem, disk_mb: disk, uses_net: false }) }
-}
 const GB: i64 = 1024;
 
 // CASE-QUEUE-3
@@ -241,39 +237,44 @@ fn blocked_item_names_its_head() {
 
 // CASE-QUEUE-8
 #[test]
-fn unreachable_disk_does_not_hold_back_later_tasks() {
-    // 本次真实场景：剩余 57G、底线 50G、排头要 12G、没有运行中任务
-    let s = SysSample { disk_free_mb: 57 * GB, ..sys() };
-    let items = vec![exd("head", false, 1000, 12 * GB), exd("small", false, 500, 186), exd("big", false, 500, 3 * GB)];
+fn below_floor_blocks_heavy_and_new_simulators_only() {
+    // 剩余 45G、底线 50G
+    let s = SysSample { disk_free_mb: 45 * GB, ..sys() };
+    let items = vec![
+        ex("build", true, 1000),
+        ex("light", false, 500),
+        hold("sim", vec![DeviceType::IosSim], &[]),
+        hold("emu", vec![DeviceType::AndroidEmu], &[]),
+        hold("phone", vec![DeviceType::IosDevice], &[]),
+        hold("web", vec![DeviceType::Browser], &[]),
+    ];
     let r = admit(&items, Ledger::default(), &cap(), &s);
-    assert_eq!(ids(&r), vec!["small", "big"]);
-    assert_eq!(r.waiting_for["head"], vec![Kind::DiskFull]);
-    assert!(r.blocked_by.is_empty());
-    let g = r.disk_full["head"];
-    assert_eq!(g.short_mb(), 12 * GB - 7 * GB, "缺口 = 需要 − (剩余 − 底线 − 运行中记账)");
+    assert_eq!(ids(&r), vec!["light", "phone", "web"]);
+    for id in ["build", "sim", "emu"] {
+        assert_eq!(r.waiting_for[id], vec![Kind::DiskFull], "{id}");
+        assert_eq!(r.disk_full[id].short_mb(), 5 * GB, "差多少 = 底线 − 剩余");
+    }
+    assert!(r.blocked_by.is_empty(), "磁盘底线不预留给排头");
 }
 
 // CASE-QUEUE-8
 #[test]
-fn reachable_disk_stays_reserved() {
-    // 余量 60 − 50 − 8 = 2G，排头要 6G、缺 4G；运行中任务记账 8G，结束后就够：排头仍预留磁盘，后来要磁盘的不能先走
-    let s = SysSample { disk_free_mb: 60 * GB, ..sys() };
-    let l = Ledger { disk_acct_mb: 8 * GB, ..Ledger::default() };
-    let items = vec![exd("head", false, 1000, 6 * GB), exd("small", false, 500, 186), exd("nodisk", false, 500, 0)];
-    let r = admit(&items, l, &cap(), &s);
-    assert_eq!(ids(&r), vec!["nodisk"]);
-    assert_eq!(r.waiting_for["head"], vec![Kind::Disk]);
-    assert_eq!(r.blocked_by.get("small").map(String::as_str), Some("head"));
+fn above_floor_ignores_disk() {
+    let s = SysSample { disk_free_mb: 50 * GB, ..sys() };
+    let items = vec![ex("a", true, 1000), ex("b", true, 1000)];
+    let r = admit(&items, Ledger::default(), &cap(), &s);
+    assert_eq!(ids(&r), vec!["a", "b"], "不按任务估磁盘：两个重任务都放行");
+    assert!(r.disk_full.is_empty());
 }
 
 // CASE-QUEUE-9
 #[test]
-fn unreachable_disk_still_reserves_other_kinds() {
-    // 排头同时缺内存和等不到的磁盘：内存照样预留给它，磁盘不预留
-    let s = SysSample { disk_free_mb: 57 * GB, mem_avail_mb: 3_000, ..sys() };
-    let items = vec![exd("head", true, 8_000, 12 * GB), exd("mem", false, 1_000, 0), exd("disk", false, 0, 100)];
+fn below_floor_head_still_reserves_memory() {
+    // 排头同时缺内存和磁盘：内存照样预留给它，磁盘不预留
+    let s = SysSample { disk_free_mb: 40 * GB, mem_avail_mb: 3_000, ..sys() };
+    let items = vec![ex("head", true, 8_000), ex("mem", false, 1_000), ex("nomem", false, 0)];
     let r = admit(&items, Ledger::default(), &cap(), &s);
-    assert_eq!(ids(&r), vec!["disk"]);
+    assert_eq!(ids(&r), vec!["nomem"]);
     assert_eq!(r.waiting_for["head"], vec![Kind::Mem, Kind::DiskFull]);
     assert_eq!(r.blocked_by.get("mem").map(String::as_str), Some("head"));
 }
@@ -281,20 +282,21 @@ fn unreachable_disk_still_reserves_other_kinds() {
 // CASE-QUEUE-10
 #[test]
 fn next_blocked_takes_over_as_head() {
-    let s = SysSample { disk_free_mb: 57 * GB, mem_avail_mb: 2_000, ..sys() };
-    let items = vec![exd("disk", false, 100, 12 * GB), exd("mem", false, 5_000, 0), exd("later", false, 1_000, 0)];
+    let s = SysSample { disk_free_mb: 40 * GB, mem_avail_mb: 2_000, ..sys() };
+    let items = vec![ex("disk", true, 100), ex("mem", false, 5_000), ex("later", false, 1_000)];
     let r = admit(&items, Ledger::default(), &cap(), &s);
     assert!(ids(&r).is_empty(), "later 自己放得下 1000，但内存预留给新排头 mem");
+    assert_eq!(r.waiting_for["disk"], vec![Kind::DiskFull]);
     assert_eq!(r.waiting_for["mem"], vec![Kind::Mem]);
     assert_eq!(r.blocked_by.get("later").map(String::as_str), Some("mem"));
 }
 
 // CASE-QUEUE-11
 #[test]
-fn below_floor_only_zero_disk_runs() {
+fn below_floor_first_seen_light_runs() {
     let s = SysSample { disk_free_mb: 40 * GB, ..sys() };
-    let items = vec![exd("a", false, 100, 100), exd("zero", false, 100, 0)];
+    let items = vec![ex("first_seen", false, 256), ex("measured_heavy", true, 256)];
     let r = admit(&items, Ledger::default(), &cap(), &s);
-    assert_eq!(ids(&r), vec!["zero"]);
-    assert_eq!(r.waiting_for["a"], vec![Kind::DiskFull]);
+    assert_eq!(ids(&r), vec!["first_seen"]);
+    assert_eq!(r.waiting_for["measured_heavy"], vec![Kind::DiskFull]);
 }

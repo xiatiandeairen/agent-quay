@@ -75,10 +75,9 @@ fn exec_line(ctx: &Ctx, store: &Store, e: &ExecRow, adm: &aq_core::admit::AdmitR
     if let Some(r) = e.res {
         let _ = write!(
             s,
-            "\n    booked heavy {} mem {}MB disk {}MB download {}  timeout {}s  estimate from {}",
+            "\n    booked heavy {} mem {}MB download {}  timeout {}s  estimate from {}",
             r.heavy,
             r.mem_mb,
-            r.disk_mb,
             r.uses_net,
             e.timeout_s.unwrap_or(0),
             source(store, e).label()

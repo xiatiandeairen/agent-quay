@@ -62,7 +62,7 @@ aq is opt-in: it schedules only what agents submit through it and never blocks o
 
 ## Features
 
-- **No manifests to write.** Each command's CPU, memory and disk needs are measured from its past runs in the same repository.
+- **No manifests to write.** Each command's CPU and memory needs are measured from its past runs in the same repository.
 - **Shared runs.** The same command on the same code (as git sees it) runs once; every caller gets the result. Pass `--fresh` to opt out.
 - **Fresh devices per borrow.** iOS simulators and Android emulators are created for each hold and deleted on return; browser sessions too.
 - **Your phone stays yours.** Real devices are lent only if you list them in the config.
@@ -160,10 +160,10 @@ $ aq status --human
 tasks      running 1   queued 1
 resources  CPU 40%   mem 33%   disk 92%   phones 0%   simulators 0
 ex_01m7znrb5p…  running     ./build.sh
-    booked heavy true mem 11MB disk 0MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
     running 1s  process group 41827 alive  runner alive
 ex_01m7znrb7z…  queued      ./test.sh
-    booked heavy true mem 11MB disk 0MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
     queued 1s  waiting for heavy slot  runner alive
 ```
 

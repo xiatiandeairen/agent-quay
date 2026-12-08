@@ -183,7 +183,6 @@ impl Git for FakeGit {
         let sha = "a".repeat(40);
         let fingerprint = if *self.dirty.borrow() { format!("{sha}+dirty.0123456789ab") } else { sha };
         Ok(Some(RepoInfo {
-            toplevel: self.root.to_string_lossy().into_owned(),
             common_dir: self.root.join(".git").to_string_lossy().into_owned(),
             rel_cwd: rel.to_string_lossy().into_owned(),
             fingerprint: Some(fingerprint),

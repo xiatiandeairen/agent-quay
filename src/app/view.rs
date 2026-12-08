@@ -109,15 +109,14 @@ pub fn annotate_waiting(v: &mut Value, adm: &aq_core::admit::AdmitResult, p: &Pr
     }
 }
 
-/// 磁盘等不到时给 agent 转告用户的话（CASE-QUEUE-8）。
+/// 磁盘低于底线时给 agent 转告用户的话（CASE-QUEUE-8）。
 pub fn disk_full_message(g: &aq_core::admit::DiskGap) -> String {
     format!(
-        "Needs {} GB more disk to start: {} GB free, {} GB kept in reserve, this task is estimated to write {} GB. \
-         Running tasks finishing will not free enough; someone has to free up disk space. Still queued; starts automatically once space is available.",
-        gb(g.short_mb()),
+        "Disk is below the reserve: {} GB free, {} GB kept in reserve, {} GB short. Builds and new simulators wait until someone frees up disk space; \
+         light tasks still run. Still queued; starts automatically once space is available.",
         gb(g.free_mb),
         gb(g.floor_mb),
-        gb(g.need_mb)
+        gb(g.short_mb())
     )
 }
 

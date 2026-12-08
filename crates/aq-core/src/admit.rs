@@ -1,4 +1,4 @@
-//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 先来先服务 + 排头保留。
+//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务 + 排头保留。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -16,8 +16,7 @@ pub enum Kind {
     ColdStart,
     /// iOS 模拟器加 Android 实例已到台数上限（CASE-HOLD-12）。
     SimSlots,
-    Disk,
-    /// 磁盘缺口大于运行中任务的磁盘记账之和：等它们结束也腾不出来，只有人删文件才行（CASE-QUEUE-8）。不预留给排头。
+    /// 剩余空间低于底线：只有人删文件才行，不预留给排头（CASE-QUEUE-8）。只挡重任务和新建模拟器。
     DiskFull,
     Net,
     Device(DeviceType),
@@ -33,7 +32,6 @@ impl Kind {
             Kind::MemPressure => "memory pressure to ease".into(),
             Kind::ColdStart => "previous simulator to finish booting".into(),
             Kind::SimSlots => "simulator limit".into(),
-            Kind::Disk => "disk".into(),
             Kind::DiskFull => "disk (needs cleanup)".into(),
             Kind::Net => "download slot".into(),
             Kind::Device(t) => format!("device {t}"),
@@ -49,7 +47,6 @@ impl Kind {
             Kind::MemPressure => "mem_pressure".into(),
             Kind::ColdStart => "cold_start".into(),
             Kind::SimSlots => "sim_slots".into(),
-            Kind::Disk => "disk".into(),
             Kind::DiskFull => "disk_full".into(),
             Kind::Net => "net".into(),
             Kind::Device(t) => format!("device:{t}"),
@@ -106,7 +103,6 @@ pub struct Ledger {
     pub mem_acct_mb: i64,
     /// Σ max(0, 记账 − 实际)：已记账但还没用上的内存，实际余量要先扣掉。
     pub mem_unused_mb: i64,
-    pub disk_acct_mb: i64,
     pub net: i64,
     pub devices: HashSet<String>,
     pub accounts: HashSet<String>,
@@ -122,7 +118,6 @@ impl Ledger {
         self.net += i64::from(r.uses_net);
         self.mem_acct_mb += r.mem_mb;
         self.mem_unused_mb += (r.mem_mb - used_mem_mb).max(0);
-        self.disk_acct_mb += r.disk_mb;
     }
     /// 虚拟设备按记账内存（实测或配置）记账；已建好的视为已用满，创建中的视为还没用，并计入冷启动台数。
     pub fn add_sim(&mut self, t: DeviceType, mem_mb: i64, created: bool) {
@@ -150,7 +145,6 @@ pub struct Item {
 struct Need {
     heavy: bool,
     mem: i64,
-    disk: i64,
     net: bool,
     devices: Vec<DeviceType>,
     accounts: Vec<String>,
@@ -159,13 +153,10 @@ struct Need {
 
 fn need_of(d: &Demand, cap: &Capacity) -> Need {
     match d {
-        Demand::Exec(r) => {
-            Need { heavy: r.heavy, mem: r.mem_mb, disk: r.disk_mb, net: r.uses_net, devices: vec![], accounts: vec![], exclude: vec![] }
-        }
+        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, net: r.uses_net, devices: vec![], accounts: vec![], exclude: vec![] },
         Demand::Hold(h) => Need {
             heavy: false,
             mem: h.devices.iter().map(|t| cap.sim_mem_mb(*t)).sum(),
-            disk: 0,
             net: false,
             devices: h.devices.clone(),
             accounts: h.accounts.clone(),
@@ -181,8 +172,10 @@ fn mem_room(l: &Ledger, cap: &Capacity, sys: &SysSample) -> i64 {
     book.min(actual)
 }
 
-fn disk_room(l: &Ledger, cap: &Capacity, sys: &SysSample) -> i64 {
-    sys.disk_free_mb - cap.disk_floor_mb - l.disk_acct_mb
+/// 低于磁盘底线时要挡的：重任务（编译一次可写十几 G）和新建 iOS 模拟器、Android 实例（CASE-QUEUE-8）。
+/// 轻任务、真机、浏览器会话写得少，照常放行，免得小任务陪着等人清理磁盘（2026-11-18 曾等 14、30 分钟）。
+fn writes_much(n: &Need) -> bool {
+    n.heavy || n.devices.iter().any(|t| cold_boot(*t))
 }
 
 /// 返回缺的资源类；为空表示放得下。真机按配置顺序挑空闲的。
@@ -204,8 +197,8 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     if cold > 0 && l.sims + cold > cap.sim_slots {
         miss.insert(Kind::SimSlots);
     }
-    if n.disk > 0 && n.disk > disk_room(l, cap, sys) {
-        miss.insert(Kind::Disk);
+    if writes_much(n) && sys.disk_free_mb < cap.disk_floor_mb {
+        miss.insert(Kind::DiskFull);
     }
     if n.net && l.net >= cap.net_slots {
         miss.insert(Kind::Net);
@@ -241,7 +234,6 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
         Kind::Heavy => n.heavy,
         Kind::Mem | Kind::MemPressure => n.mem > 0,
         Kind::ColdStart | Kind::SimSlots => n.devices.iter().any(|t| cold_boot(*t)),
-        Kind::Disk => n.disk > 0,
         Kind::DiskFull => false,
         Kind::Net => n.net,
         Kind::Device(t) => n.devices.contains(t),
@@ -252,7 +244,6 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
 fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     l.heavy += i64::from(n.heavy);
     l.net += i64::from(n.net);
-    l.disk_acct_mb += n.disk;
     for (t, d) in n.devices.iter().zip(picked) {
         if let Some(d) = d {
             l.devices.insert(d.clone());
@@ -269,23 +260,21 @@ fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     }
 }
 
-/// 磁盘等不到时的账：需要多少、此刻剩余、保留底线、运行中任务的磁盘记账（MB）。
+/// 磁盘低于底线时的账：此刻剩余、保留底线（MB）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiskGap {
-    pub need_mb: i64,
     pub free_mb: i64,
     pub floor_mb: i64,
-    pub running_mb: i64,
 }
 
 impl DiskGap {
-    /// 还差多少才放得下。
+    /// 还差多少才回到底线。
     pub fn short_mb(&self) -> i64 {
-        self.need_mb - (self.free_mb - self.floor_mb - self.running_mb)
+        self.floor_mb - self.free_mb
     }
 }
 
-/// 放行结果：谁能放行，每个没放行的项在等什么；只因排头预留而没放行的项被谁挡住；磁盘等不到的项差多少。
+/// 放行结果：谁能放行，每个没放行的项在等什么；只因排头预留而没放行的项被谁挡住；因磁盘底线没放行的项差多少。
 #[derive(Debug, Clone, Default)]
 pub struct AdmitResult {
     pub admitted: Vec<Admission>,
@@ -295,20 +284,15 @@ pub struct AdmitResult {
     pub disk_full: HashMap<String, DiskGap>,
 }
 
-/// 磁盘缺口能不能靠等运行中的任务结束补上：缺口 ≤ 它们的磁盘记账之和（结束时记账释放）。
-fn disk_waitable(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> bool {
-    n.disk - disk_room(l, cap, sys) <= l.disk_acct_mb
-}
-
 /// 按到达顺序过一遍队列。`items` 必须已按到达时间排好。
-/// 第一个放不下的是排头：它缺的资源只留给它（CASE-QUEUE-3）。等不到的磁盘（disk_full）不预留——
+/// 第一个放不下的是排头：它缺的资源只留给它（CASE-QUEUE-3）。磁盘底线（disk_full）不预留——
 /// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手（CASE-QUEUE-8～10）。
 pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> AdmitResult {
     let mut out = AdmitResult::default();
     let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
     for it in items {
         let n = need_of(&it.demand, cap);
-        let (mut miss, picked) = lacking(&n, &l, cap, sys);
+        let (miss, picked) = lacking(&n, &l, cap, sys);
         let head_blocks = reserved.as_ref().filter(|(_, r)| touches(&n, r));
         if miss.is_empty() && head_blocks.is_none() {
             commit(&n, &picked, &mut l, cap);
@@ -316,11 +300,8 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
             out.admitted.push(Admission { id: it.id.clone(), devices });
             continue;
         }
-        if miss.contains(&Kind::Disk) && !disk_waitable(&n, &l, cap, sys) {
-            miss.remove(&Kind::Disk);
-            miss.insert(Kind::DiskFull);
-            let gap = DiskGap { need_mb: n.disk, free_mb: sys.disk_free_mb, floor_mb: cap.disk_floor_mb, running_mb: l.disk_acct_mb };
-            out.disk_full.insert(it.id.clone(), gap);
+        if miss.contains(&Kind::DiskFull) {
+            out.disk_full.insert(it.id.clone(), DiskGap { free_mb: sys.disk_free_mb, floor_mb: cap.disk_floor_mb });
         }
         // 自己不缺：只能是被排头挡住，报排头占着的、这一项也要的那几类
         let why: Vec<Kind> = match head_blocks {

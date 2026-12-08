@@ -110,7 +110,6 @@ impl Git for RealGit {
         let prefix = lines.next().unwrap_or("").trim_end_matches('/').to_string();
         let top = PathBuf::from(top);
         Ok(Some(RepoInfo {
-            toplevel: top.to_string_lossy().into_owned(),
             common_dir: abs(dir, common).to_string_lossy().into_owned(),
             rel_cwd: prefix,
             fingerprint: fingerprint(&cx, &top).ok(),

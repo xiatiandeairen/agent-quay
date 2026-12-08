@@ -9,7 +9,6 @@ use crate::model::Resources;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sample {
     pub peak_mem_mb: i64,
-    pub disk_delta_mb: i64,
     pub duration_s: i64,
     pub cpu_avg_cores: f64,
     /// 中断、撤销的记录不参与时长估计。
@@ -69,7 +68,7 @@ fn weighted<F: Fn(&Sample) -> f64>(newest_first: &[Sample], f: F) -> Vec<(f64, f
     newest_first.iter().take(HISTORY).enumerate().map(|(k, s)| (f(s), DECAY.powi(k as i32))).collect()
 }
 
-/// 内存、磁盘：1 次取峰值 × 1.2；≥ 2 次取加权 p90 × 1.1。
+/// 内存：1 次取峰值 × 1.2；≥ 2 次取加权 p90 × 1.1。
 fn upper(newest_first: &[Sample], f: impl Fn(&Sample) -> f64) -> i64 {
     let vals: Vec<f64> = newest_first.iter().take(HISTORY).map(f).collect();
     upper_of(&vals)
@@ -85,23 +84,6 @@ fn upper_of(newest_first: &[f64]) -> i64 {
         }
     };
     v.ceil() as i64
-}
-
-/// 一次实测的磁盘增量，以及它是否可靠（运行期间没有别的写入来源）。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DiskSample {
-    pub delta_mb: i64,
-    pub reliable: bool,
-}
-
-/// 磁盘估计（CASE-EST-17）：有可靠实测时只用可靠的，算法同内存；只有不可靠的时取其中最小值
-/// （别的写入来源只会往上加，每个不可靠值都是偏大的上限）；没有实测返回 None。
-pub fn disk_upper(newest_first: &[DiskSample]) -> Option<i64> {
-    let ok: Vec<f64> = newest_first.iter().filter(|s| s.reliable).take(HISTORY).map(|s| s.delta_mb.max(0) as f64).collect();
-    if !ok.is_empty() {
-        return Some(upper_of(&ok));
-    }
-    newest_first.iter().map(|s| s.delta_mb.max(0)).min()
 }
 
 /// 加权后 ≥ 2 核的执行占总权重一半以上。
@@ -135,12 +117,7 @@ pub fn from_history(newest_first: &[Sample], ai_uses_net: Option<bool>, lim: &Li
     let heavy = is_heavy(newest_first);
     let est_s = duration(newest_first).unwrap_or(lim.timeout_max_s / 3);
     Some(Estimate {
-        res: Resources {
-            heavy,
-            mem_mb: upper(newest_first, |s| s.peak_mem_mb as f64).max(1),
-            disk_mb: upper(newest_first, |s| s.disk_delta_mb as f64).max(0),
-            uses_net: ai_uses_net.unwrap_or(false),
-        },
+        res: Resources { heavy, mem_mb: upper(newest_first, |s| s.peak_mem_mb as f64).max(1), uses_net: ai_uses_net.unwrap_or(false) },
         est_s,
         timeout_s: timeout_for(est_s, lim),
         source: Source::Measured,
@@ -151,7 +128,6 @@ pub fn from_history(newest_first: &[Sample], ai_uses_net: Option<bool>, lim: &Li
 #[derive(Debug, Clone, Default)]
 pub struct MachineHistory {
     pub peaks_mb: Vec<i64>,
-    pub disk_deltas_mb: Vec<i64>,
     pub durations_s: Vec<i64>,
 }
 
@@ -165,19 +141,14 @@ pub const FIRST_SEEN_MEM_MB: i64 = 1024;
 /// 内存估计的下限（与 AI 输出的下限一致）。
 const MIN_MEM_MB: i64 = 256;
 
-/// 首次见到的命令：不等 AI，立即按轻任务放行（CASE-EST-13）。内存、磁盘、时长取全机实测中位数，
+/// 首次见到的命令：不等 AI，立即按轻任务放行（CASE-EST-13）。内存、时长取全机实测中位数，
 /// 没有历史时内存 1G；超时取上限。判轻实重由运行中纠正兜住（CASE-EST-10），跑完一次之后按实测（CASE-EST-5）。
 /// 之前是「AI 同步评估，失败退回保守默认（重任务、容量 1/4）」：实测首次多等 7–74 秒，AI 常把百 MB 级的命令估成 6–12G，
 /// 高负载时一条 3 秒的测试因此排队 100 秒（agent-verify 实测 2026-11-17）。
 pub fn first_seen(h: &MachineHistory, lim: &Limits) -> Estimate {
     let est_s = quantile(&h.durations_s, 0.5).unwrap_or(lim.timeout_max_s / 3).max(1);
     Estimate {
-        res: Resources {
-            heavy: false,
-            mem_mb: quantile(&h.peaks_mb, 0.5).unwrap_or(FIRST_SEEN_MEM_MB).max(MIN_MEM_MB),
-            disk_mb: quantile(&h.disk_deltas_mb, 0.5).unwrap_or(0).max(0),
-            uses_net: false,
-        },
+        res: Resources { heavy: false, mem_mb: quantile(&h.peaks_mb, 0.5).unwrap_or(FIRST_SEEN_MEM_MB).max(MIN_MEM_MB), uses_net: false },
         est_s,
         timeout_s: lim.timeout_max_s,
         source: Source::FirstSeen,
@@ -192,7 +163,8 @@ pub fn cap_ai(mut est: Estimate, h: &MachineHistory) -> Estimate {
     est
 }
 
-/// AI CLI 必须输出的格式。`reason` 只要求存在（排查时看 profiles.ai_output 原文），不参与计算。
+/// AI CLI 必须输出的格式。`reason` 只要求存在（排查时看 profiles.ai_output 原文），不参与计算；
+/// `disk_gb` 只校验格式、不再使用（磁盘只看底线，不按任务估，design.md 3.2）。
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AiOutput {
@@ -217,12 +189,11 @@ pub fn parse_ai(text: &str, cap: &Capacity, lim: &Limits) -> Option<Estimate> {
     }
     let mem_mb = ((o.mem_gb * 1024.0).round() as i64).max(MIN_MEM_MB);
     let est_s = ((o.est_minutes * 60.0).round() as i64).max(1);
-    let disk_mb = (o.disk_gb * 1024.0).round() as i64;
     if mem_mb > cap.mem_mb || est_s > lim.timeout_max_s || o.reason.trim().is_empty() {
         return None;
     }
     Some(Estimate {
-        res: Resources { heavy: o.heavy, mem_mb, disk_mb, uses_net: o.net },
+        res: Resources { heavy: o.heavy, mem_mb, uses_net: o.net },
         est_s,
         timeout_s: timeout_for(est_s, lim),
         source: Source::Ai,

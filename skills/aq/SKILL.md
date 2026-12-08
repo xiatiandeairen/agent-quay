@@ -57,7 +57,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 | 输出 | 怎么办 |
 | --- | --- |
-| `waiting_for` 含 `disk_full` | 磁盘清理之前不会开始。把 `message` 转告用户（还差多少 GB、需要清理磁盘）；不想等就 `aq cancel <id>`。不要绕过 aq 直接跑 |
+| `waiting_for` 含 `disk_full` | 磁盘低于底线：编译类重任务和新建模拟器在清理之前不会开始，轻任务照常跑。把 `message` 转告用户（还差多少 GB、需要清理磁盘）；不想等就 `aq cancel <id>`。不要绕过 aq 直接跑 |
 | `waiting_for` 含 `mem_pressure` | 机器内存吃紧，压力回落后自动开始；`mem_pressure_s` 是已持续的秒数。持续太久会带 `message`，照它处理：你不再用的借用先 `aq release`；aq 以外占内存大的进程列给用户，由用户决定关不关 |
 | 带 `blocked_by` | 你要的资源被排在前面的 `<id>` 占着，它开始后就轮到你，接着等即可 |
 | `rejected` + `usage` | 写法不对（缺 `--`、设备类型拼错、id 不存在），改调用 |

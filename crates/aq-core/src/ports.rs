@@ -14,8 +14,6 @@ pub trait Clock {
 /// 一个工作区的定位与内容指纹。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoInfo {
-    /// worktree 根目录。
-    pub toplevel: String,
     /// git common dir：同一仓库的所有 worktree 相同，用作评估缓存的仓库键。
     pub common_dir: String,
     /// 执行目录相对 worktree 根的路径（根目录为空串）。

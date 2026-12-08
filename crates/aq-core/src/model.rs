@@ -138,7 +138,6 @@ impl DeviceType {
 pub struct Resources {
     pub heavy: bool,
     pub mem_mb: i64,
-    pub disk_mb: i64,
     pub uses_net: bool,
 }
 

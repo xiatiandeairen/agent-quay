@@ -1,7 +1,7 @@
 use super::*;
 
 fn s(mem_gb: i64, dur: i64) -> Sample {
-    Sample { peak_mem_mb: mem_gb * 1024, disk_delta_mb: 0, duration_s: dur, cpu_avg_cores: 3.0, usable_for_duration: true }
+    Sample { peak_mem_mb: mem_gb * 1024, duration_s: dur, cpu_avg_cores: 3.0, usable_for_duration: true }
 }
 
 // CASE-EST-5
@@ -78,7 +78,7 @@ fn first_seen_is_light_without_history() {
 // CASE-EST-13
 #[test]
 fn first_seen_uses_machine_median() {
-    let h = MachineHistory { peaks_mb: (1..=10).map(|g| g * 100).collect(), disk_deltas_mb: vec![10], durations_s: vec![100; 10] };
+    let h = MachineHistory { peaks_mb: (1..=10).map(|g| g * 100).collect(), durations_s: vec![100; 10] };
     let e = first_seen(&h, &Limits::default());
     assert_eq!(e.res.mem_mb, 500, "全机实测峰值中位数");
     assert!(!e.res.heavy);
@@ -127,33 +127,4 @@ fn ai_output_validation() {
     let tiny = parse_ai(&ok.replace("\"mem_gb\": 10", "\"mem_gb\": 0.01").replace("\"est_minutes\": 5", "\"est_minutes\": 0.001"), &c, &l)
         .unwrap();
     assert_eq!((tiny.res.mem_mb, tiny.est_s), (256, 1), "低于下限抬到下限");
-}
-
-fn d(mb: i64, reliable: bool) -> DiskSample {
-    DiskSample { delta_mb: mb, reliable }
-}
-
-// CASE-EST-17
-#[test]
-fn disk_uses_only_reliable_samples() {
-    // 最新在前：不可靠的 8G、可靠的 300MB、不可靠的 9G、可靠的 200MB → 只看 300、200
-    let v = [d(8192, false), d(300, true), d(9216, false), d(200, true)];
-    let want = upper_of(&[300.0, 200.0]);
-    assert_eq!(disk_upper(&v), Some(want));
-    assert!(want < 400, "可靠实测 300、200 的估值 {want}");
-}
-
-// CASE-EST-17
-#[test]
-fn disk_without_reliable_takes_min() {
-    let v = [d(3072, false), d(8192, false), d(5120, false)];
-    assert_eq!(disk_upper(&v), Some(3072), "只有不可靠实测时取最小值");
-    assert_eq!(disk_upper(&[d(-500, false)]), Some(0), "负数（删了文件）截成 0");
-    assert_eq!(disk_upper(&[]), None);
-}
-
-// CASE-EST-17
-#[test]
-fn disk_single_reliable_times_1_2() {
-    assert_eq!(disk_upper(&[d(1000, true), d(9000, false)]), Some(1200));
 }

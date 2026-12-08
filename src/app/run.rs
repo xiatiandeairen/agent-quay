@@ -36,7 +36,6 @@ struct Located {
     hash: Option<String>,
     fingerprint: Option<String>,
     profile_key: String,
-    worktree: Option<String>,
 }
 
 fn locate(ctx: &Ctx, a: &RunArgs) -> AppResult<Located> {
@@ -52,8 +51,7 @@ fn locate(ctx: &Ctx, a: &RunArgs) -> AppResult<Located> {
         (Some(f), false) => Some(exec_hash(f, &rel, &a.argv)),
         _ => None,
     };
-    let worktree = repo.map(|r| r.toplevel);
-    Ok(Located { profile_key: profile_key(&repo_key, &sig), cwd, hash, fingerprint: fp, worktree })
+    Ok(Located { profile_key: profile_key(&repo_key, &sig), cwd, hash, fingerprint: fp })
 }
 
 /// 提交：返回 (执行 id, 是否复用)。先拿锁再提交，提交后再拉 runner：
@@ -74,7 +72,6 @@ fn submit(ctx: &Ctx, store: &mut Store, a: &RunArgs, l: &Located) -> AppResult<(
             argv: &a.argv,
             profile_key: &l.profile_key,
             fingerprint: l.fingerprint.as_deref(),
-            worktree: l.worktree.as_deref(),
             submitted_at: ctx.clock.now_ms(),
         };
         aq_store::insert_exec(c, &n)?;

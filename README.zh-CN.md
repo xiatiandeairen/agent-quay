@@ -62,7 +62,7 @@ aq 按需使用：只调度经它提交的任务，不拦截任何其他命令�
 
 ## 特性
 
-- **不用申报资源。** 每条命令要多少 CPU、内存、磁盘，按它在同一仓库里的历史实测来估。
+- **不用申报资源。** 每条命令要多少 CPU、内存，按它在同一仓库里的历史实测来估。
 - **重复执行合并。** 同一份代码（按 git 看得到的内容）上的同一条命令只跑一次，所有调用方拿到同一个结果；要单独跑加 `--fresh`。
 - **每次借都是新设备。** iOS 模拟器和 Android 模拟器每次借用时新建、归还即删，浏览器会话也一样。
 - **自用手机不会被借走。** 真机只借配置里登记过的。
@@ -160,10 +160,10 @@ $ aq status --human
 tasks      running 1   queued 1
 resources  CPU 40%   mem 33%   disk 92%   phones 0%   simulators 0
 ex_01m7znrb5p…  running     ./build.sh
-    booked heavy true mem 11MB disk 0MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
     running 1s  process group 41827 alive  runner alive
 ex_01m7znrb7z…  queued      ./test.sh
-    booked heavy true mem 11MB disk 0MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
     queued 1s  waiting for heavy slot  runner alive
 ```
 

@@ -4,7 +4,7 @@ use std::fs::File;
 
 use aq_core::admit::{unschedulable, Demand};
 use aq_core::model::ExecStatus;
-use aq_core::ports::{Procs, SysRes};
+use aq_core::ports::Procs;
 use aq_store::{ExecRow, Finish, Store};
 use aq_sys::spawn::{spawn_gated, Gate, Launch};
 
@@ -41,14 +41,7 @@ fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<bool>
     let est = estimate::estimate(ctx, store, e)?;
     ctx.log_note(
         &e.id,
-        &format!(
-            "estimate from {}: heavy {}, mem {}MB, disk {}MB, timeout {}s",
-            est.source.label(),
-            est.res.heavy,
-            est.res.mem_mb,
-            est.res.disk_mb,
-            est.timeout_s
-        ),
+        &format!("estimate from {}: heavy {}, mem {}MB, timeout {}s", est.source.label(), est.res.heavy, est.res.mem_mb, est.timeout_s),
     );
     if let Some(why) = unschedulable(&Demand::Exec(est.res), &ctx.config.cap) {
         if store.tx(|c| aq_store::reject_exec(c, &e.id, ctx.now()))? {
@@ -91,8 +84,6 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
                     exit_code: Some(127),
                     peak_mem_mb: 0,
                     cpu_avg_cores: 0.0,
-                    disk_delta_mb: 0,
-                    disk_reliable: false,
                     content_changed: false,
                 },
             )?;
@@ -108,19 +99,18 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
     Ok(Step::Started(Box::new(gate)))
 }
 
-/// 排队直到放行；返回闸门和命令启动前一刻的剩余磁盘（排队期间别人写的不算这次的，CASE-EST-15）。
-fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<(Gate, i64)>> {
+/// 排队直到放行；返回闸门。
+fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
     let mut round = 0;
     let mut waited = Waited::default();
     loop {
         match store.tx(|c| try_start(ctx, c, e))? {
             Step::Started(mut g) => {
                 crash_point("after_commit");
-                let disk_before = ctx.sys.sample().disk_free_mb;
                 g.open().map_err(AppError::Fatal)?;
                 waited.log_admitted(ctx, &e.id);
                 ctx.log_transition(&e.id, "queued", "running", "admitted");
-                return Ok(Some((*g, disk_before)));
+                return Ok(Some(*g));
             }
             Step::Stop => return Ok(None),
             Step::Wait { kinds, head } => {
@@ -141,8 +131,6 @@ fn finish(ctx: &Ctx, store: &mut Store, e: &ExecRow, o: &Outcome) -> AppResult<(
         exit_code: o.exit_code,
         peak_mem_mb: o.peak_mem_mb,
         cpu_avg_cores: o.cpu_avg_cores,
-        disk_delta_mb: o.disk_delta_mb,
-        disk_reliable: o.disk_reliable,
         content_changed: changed,
     };
     let removed = store.tx(|c| {
@@ -182,10 +170,9 @@ pub fn run(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<()>
 
 fn execute(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<()> {
     let id = e.id.as_str();
-    let Some((gate, disk_before)) = queue(ctx, store, e)? else { return Ok(()) };
+    let Some(gate) = queue(ctx, store, e)? else { return Ok(()) };
     let Some(row) = aq_store::get_exec(store.conn(), id)? else { return Ok(()) };
-    let mut o = watch(ctx, store, &row, gate)?;
-    o.disk_delta_mb = (disk_before - ctx.sys.sample().disk_free_mb).max(0);
+    let o = watch(ctx, store, &row, gate)?;
     finish(ctx, store, &row, &o)?;
     let _ = std::fs::remove_file(ctx.dirs.lock_file(id)); // 已是终态，没人再探测这把锁
     Ok(())
