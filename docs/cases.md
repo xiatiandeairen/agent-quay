@@ -119,7 +119,7 @@
 | CASE-RECLAIM-1 | `aq release` 一组 held 的借用，再 release 一次 | released；账号和真机立即可借；模拟器、实例、会话在后台删除，删完才不计内存；闲置计时文件删除；第二次输出不变 | 集成 |
 | CASE-RECLAIM-2 | release 一组还在 waiting 的借用 | released，之后不再分配 | 集成 |
 | CASE-RECLAIM-3 | 借用者的 agent 会话退出；记录的进程号被新进程占用（启动时间不同） | 下一条任意 aq 命令后变 reclaimed，设备删除、账号释放 | 单元；集成；真实 Claude Code 会话：实机 |
-| CASE-RECLAIM-4 | 借用期间有 aq 之外的进程在用这台设备（参数里带着它的 id）；连续无人使用超过阈值（默认 30 分钟）；收回后使用方再操作；只借了浏览器、桌面会话 | 有人用就刷新 `holds/<id>.used`、不收回；无人用超阈值 reclaimed（aq.log 原因为闲置）；收回后 `.used` 不在，使用方据此得知已收回；只有浏览器、桌面会话的不按闲置收回 | 单元；集成；agent-device 真模拟器：实机 |
+| CASE-RECLAIM-4 | 借用期间有 aq 之外的进程在用这台设备（参数里带着它的 id）；连续无人使用超过阈值（默认 30 分钟）；收回后；只借了浏览器、桌面会话 | 有人用就刷新 `holds/<id>.used`（只记闲置起点，由 aq 自己读写）、不收回；无人用超阈值 reclaimed（aq.log 原因为闲置）；收回后 `.used` 删除；只有浏览器、桌面会话的不按闲置收回 | 单元；集成；agent-device 真模拟器：实机 |
 | CASE-RECLAIM-5 | 认不出借用者（环境变量认不出 agent，或认出了但父进程链上找不到它的会话主进程），调用 `aq hold` 的 shell 随即退出 | 借用仍为 held，不因调用方退出收回；只按闲置收回 | 集成 |
 | CASE-RECLAIM-6 | 删除借出的模拟器时，CoreSimulator 日志目录里有它和别的设备的子目录 | 它的日志目录一起删除，别的不动 | 集成 |
 | CASE-RECLAIM-7 | release 和自动收回同时触发 | 只有一个生效，终态唯一，模拟器只删一次 | 集成 |

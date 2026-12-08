@@ -21,6 +21,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 1. 在要执行的目录里提交：`aq run -- <脚本或命令> [参数...]`。
    - `run`、`hold` 默认最多等 100 秒（`--wait`；`status` 不加就不等），配合 Bash 默认 120 秒超时；你给 Bash 设了更长超时时，把 `--wait` 设成比它少 20 秒。
+   - aq 命令单独执行、整段读输出：不接 `| tail`、`| head`，不用 `;` 把后续命令接在后面，否则退出码被吞，被拒了后续命令照样跑。等结果用返回里的 `next`，不自己写 `sleep` 循环。
 2. 看 `status`：
    - `queued` / `running`：执行返回里的 `next` 命令接着等；也可以放后台跑。
    - `ok`：继续。带 `content_changed: true` 时，结果可能不对应最新代码：只有你的代码在运行期间改过才需要重跑。

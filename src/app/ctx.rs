@@ -134,7 +134,7 @@ impl Ctx {
         self.procs.ancestors(ppid).into_iter().find(|(_, name, _)| *name == v.argv0)
     }
 
-    /// 借用结束：删掉 .used（使用方据此发现已收回）。
+    /// 借用结束：删掉 .used（闲置起点，只有 aq 自己读写）。
     pub fn clear_hold_files(&self, id: &str) {
         let _ = std::fs::remove_file(self.dirs.used_file(id)); // 文件不在就算已删
     }
