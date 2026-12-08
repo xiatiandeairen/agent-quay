@@ -31,20 +31,6 @@ pub fn try_lock_path(p: &Path) -> Result<Option<File>, String> {
     }
 }
 
-/// 阻塞等锁，最多 `secs` 秒（同签名的 AI 评估只做一次：后来者等先来者做完）。
-pub fn lock_wait(p: &Path, secs: u64) -> Result<Option<File>, String> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
-    loop {
-        if let Some(f) = try_lock_path(p)? {
-            return Ok(Some(f));
-        }
-        if std::time::Instant::now() >= deadline {
-            return Ok(None);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    }
-}
-
 impl Locks for LockDir {
     type Guard = File;
     fn try_lock(&self, name: &str) -> Result<Option<File>, String> {

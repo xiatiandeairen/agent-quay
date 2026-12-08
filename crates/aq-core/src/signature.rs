@@ -1,7 +1,7 @@
-//! 命令签名与 hash。
+//! 命令签名与评估键。
 
-/// 去掉每次都会变的部分（绝对路径、临时目录、设备 id、长数字），让本质相同的命令共享一份评估。
-/// 被执行的程序或脚本是绝对路径时保留文件名（`<路径>/build.sh`）：不同脚本不共用评估，AI 也能看出是什么（CASE-EST-7）。
+/// 去掉每次都会变的部分（绝对路径、临时目录、设备 id、长数字），让本质相同的命令共用实测。
+/// 被执行的程序或脚本是绝对路径时保留文件名（`<路径>/build.sh`）：不同脚本不共用实测（CASE-EST-7）。
 pub fn signature(argv: &[String]) -> String {
     let progs = program_positions(argv);
     argv.iter()
@@ -70,26 +70,12 @@ fn hex(h: blake3::Hash, n: usize) -> String {
     h.to_hex().as_str()[..n].to_string()
 }
 
-/// 资源评估按「仓库 + 命令签名」缓存；同一仓库的所有 worktree 共用（repo_key 是 git common dir）。
+/// 实测按「仓库 + 命令签名」归类；同一仓库的所有 worktree 共用（repo_key 是 git common dir）。
 pub fn profile_key(repo_key: &str, signature: &str) -> String {
     let mut h = blake3::Hasher::new();
     h.update(repo_key.as_bytes());
     h.update(b"\0");
     h.update(signature.as_bytes());
-    hex(h.finalize(), 32)
-}
-
-/// hash = H(内容指纹, 执行目录在仓库内的相对路径, 命令原文)。环境变量不进 hash（CASE-REUSE-3）。
-pub fn exec_hash(fingerprint: &str, rel_cwd: &str, argv: &[String]) -> String {
-    let mut h = blake3::Hasher::new();
-    for part in [fingerprint, rel_cwd] {
-        h.update(&(part.len() as u64).to_le_bytes());
-        h.update(part.as_bytes());
-    }
-    for a in argv {
-        h.update(&(a.len() as u64).to_le_bytes());
-        h.update(a.as_bytes());
-    }
     hex(h.finalize(), 32)
 }
 
@@ -125,22 +111,5 @@ mod tests {
         assert_eq!(signature(&v(&["bash", "-x", "/opt/t/run.sh", "/opt/out"])), "bash -x <路径>/run.sh <路径>");
         assert_eq!(signature(&v(&["sh", "-c", "/opt/t/run.sh"])), "sh -c <路径>", "-c 后是代码");
         assert_eq!(signature(&v(&["xcodebuild", "-derivedDataPath", "/tmp/dd"])), "xcodebuild -derivedDataPath <路径>");
-    }
-
-    // CASE-REUSE-3
-    #[test]
-    fn argv_text_matters() {
-        let base = exec_hash("sha", "", &v(&["a", "b"]));
-        assert_ne!(base, exec_hash("sha", "", &v(&["b", "a"])));
-        assert_ne!(base, exec_hash("sha", "", &v(&["a", "c"])));
-        assert_eq!(base, exec_hash("sha", "", &v(&["a", "b"])));
-    }
-
-    // CASE-REUSE-3
-    #[test]
-    fn rel_cwd_matters_and_no_concat_ambiguity() {
-        assert_ne!(exec_hash("sha", "", &v(&["x"])), exec_hash("sha", "Modules", &v(&["x"])));
-        assert_ne!(exec_hash("ab", "c", &v(&[])), exec_hash("a", "bc", &v(&[])));
-        assert_ne!(exec_hash("s", "", &v(&["a b"])), exec_hash("s", "", &v(&["a", "b"])));
     }
 }

@@ -22,7 +22,6 @@ use crate::config::Config;
 pub struct Tuning {
     pub poll: Duration,
     pub kill_grace: Duration,
-    pub ai_timeout: Duration,
     pub simgc_every_ms: i64,
     pub log_cap_bytes: u64,
     pub log_total_bytes: u64,
@@ -30,8 +29,6 @@ pub struct Tuning {
     pub default_wait_s: u64,
     /// 运行中纠正重任务的观察窗口（文档：10 秒）。
     pub heavy_window_ms: i64,
-    /// 只给验收测试：首次见到的命令先同步等 AI 评估再放行（旧行为），让测试能用假 AI 的输出设定首次资源。正式运行为假。
-    pub ai_blocking: bool,
     /// 内存压力挡住多久后在输出里加说明（CASE-QUEUE-5）。正式值 10 分钟。
     pub pressure_warn_ms: i64,
 }
@@ -52,14 +49,12 @@ impl Tuning {
         let t = Tuning {
             poll: Duration::from_millis(env_i64("AQ_T_POLL_MS").unwrap_or(1000) as u64),
             kill_grace: Duration::from_millis(env_i64("AQ_T_KILL_GRACE_MS").unwrap_or(10_000) as u64),
-            ai_timeout: Duration::from_secs(env_i64("AQ_T_AI_TIMEOUT_S").unwrap_or(60) as u64),
             simgc_every_ms: env_i64("AQ_T_SIMGC_S").unwrap_or(600) * 1000,
             log_cap_bytes: env_i64("AQ_T_LOG_CAP_MB").unwrap_or(200) as u64 * 1024 * 1024,
             log_total_bytes: env_i64("AQ_T_LOG_TOTAL_MB").unwrap_or(2048) as u64 * 1024 * 1024,
             keep: env_i64("AQ_T_KEEP").unwrap_or(5000),
             default_wait_s: 100,
             heavy_window_ms: env_i64("AQ_T_HEAVY_WINDOW_S").unwrap_or(10) * 1000,
-            ai_blocking: env_i64("AQ_T_AI_BLOCKING") == Some(1),
             pressure_warn_ms: env_i64("AQ_T_PRESSURE_WARN_S").unwrap_or(600) * 1000,
         };
         (t, lim)

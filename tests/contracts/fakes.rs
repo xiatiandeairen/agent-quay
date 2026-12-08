@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use aq_core::admit::SysSample;
 use aq_core::model::ProcId;
-use aq_core::ports::{AiCli, Clock, Git, Locks, Procs, RepoInfo, Simulator, SysRes};
+use aq_core::ports::{Clock, Git, Locks, Procs, RepoInfo, Simulator, SysRes};
 
 use super::GitWorld;
 
@@ -123,22 +123,6 @@ impl Simulator for FakeSim {
     }
 }
 
-const AI_OUT: &str = r#"{"heavy": true, "mem_gb": 2, "disk_gb": 1, "net": false, "est_minutes": 3, "reason": "contract"}"#;
-
-pub fn ai_command() -> aq_sys::ai::AiCommand {
-    aq_sys::ai::AiCommand {
-        argv: vec!["sh".into(), "-c".into(), format!("cat >/dev/null; echo '{AI_OUT}'")],
-        timeout: Duration::from_secs(10),
-    }
-}
-
-pub struct FakeAi;
-impl AiCli for FakeAi {
-    fn ask(&self, _prompt: &str) -> Result<String, String> {
-        Ok(AI_OUT.into())
-    }
-}
-
 fn sh_git(dir: &Path, args: &[&str]) {
     let o = std::process::Command::new("git").args(args).current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
@@ -179,14 +163,12 @@ pub struct FakeGit {
 }
 impl Git for FakeGit {
     fn locate(&self, cwd: &str) -> Result<Option<RepoInfo>, String> {
-        let Ok(rel) = Path::new(cwd).strip_prefix(&self.root) else { return Ok(None) };
+        if !Path::new(cwd).starts_with(&self.root) {
+            return Ok(None);
+        }
         let sha = "a".repeat(40);
         let fingerprint = if *self.dirty.borrow() { format!("{sha}+dirty.0123456789ab") } else { sha };
-        Ok(Some(RepoInfo {
-            common_dir: self.root.join(".git").to_string_lossy().into_owned(),
-            rel_cwd: rel.to_string_lossy().into_owned(),
-            fingerprint: Some(fingerprint),
-        }))
+        Ok(Some(RepoInfo { common_dir: self.root.join(".git").to_string_lossy().into_owned(), fingerprint: Some(fingerprint) }))
     }
 }
 

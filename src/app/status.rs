@@ -55,7 +55,7 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
     let mut out = vec![summary(ctx, store)?];
     let soonest = soonest_free_s(ctx, store)?;
     for e in aq_store::active_execs(store.conn())? {
-        out.push(view::exec_json(ctx, &e, None, soonest));
+        out.push(view::exec_json(ctx, &e, soonest));
     }
     for h in aq_store::active_holds(store.conn())? {
         let devs = view::hold_devices(store.conn(), &h.id)?;
@@ -69,7 +69,7 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
 
 fn one(ctx: &Ctx, store: &Store, id: &str, soonest: Option<i64>) -> AppResult<(Value, i32, bool)> {
     if let Some(e) = aq_store::get_exec(store.conn(), id)? {
-        return Ok((view::exec_json(ctx, &e, None, soonest), e.status.exit_code(), e.status.is_terminal()));
+        return Ok((view::exec_json(ctx, &e, soonest), e.status.exit_code(), e.status.is_terminal()));
     }
     if let Some(h) = aq_store::get_hold(store.conn(), id)? {
         let devs = view::hold_devices(store.conn(), id)?;

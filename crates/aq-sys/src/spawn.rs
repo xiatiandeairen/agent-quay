@@ -55,7 +55,7 @@ pub struct Gate {
 }
 
 /// 命令进程结束：退出状态，以及它自己（含它等待过的后代）的 CPU 秒数和最大常驻内存（MB）。
-/// 用 wait4 取这一个进程的用量，不用 RUSAGE_CHILDREN：后者累计 runner 回收过的所有子进程，会把 AI CLI、git 算进来（CASE-EST-8）。
+/// 用 wait4 取这一个进程的用量，不用 RUSAGE_CHILDREN：后者累计 runner 回收过的所有子进程，会把 runner 自己调的 git 等算进来。
 #[derive(Debug, Clone, Copy)]
 pub struct Exit {
     pub status: ExitStatus,

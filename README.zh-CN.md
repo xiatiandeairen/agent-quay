@@ -6,7 +6,7 @@
 
 **给同一台 Mac 上并行工作的多个 AI agent 会话用的本机排队和设备借还工具。**
 
-编译轮流跑，不再把机器拖进内存换页；相同的编译只跑一次；<br>
+编译轮流跑，不再把机器拖进内存换页；<br>
 模拟器、真机和测试账号一次只借给一个 agent。
 
 [![Release](https://img.shields.io/github/v/release/xiatiandeairen/agent-quay?color=2b7bb9)](https://github.com/xiatiandeairen/agent-quay/releases)
@@ -55,7 +55,6 @@ https://github.com/user-attachments/assets/5c49a39e-a1cd-4911-aa79-5034b4ac880d
 | --- | --- |
 | 几个编译同时跑，内存换页拖垮机器 | 按剩余内存和磁盘放行重任务，默认同时最多 2 个；macOS 报内存压力时，要内存的一律先排队 |
 | 抢同一台模拟器、真机或测试账号 | 一次只借给一个会话；模拟器每次新建、一台一台启动、归还即删，默认每 8G 内存最多一台 |
-| 同一份代码、同一条命令跑两遍 | 正在跑的直接共用，两边拿到同一个结果 |
 | agent 写循环反复查结果 | 一条命令等结果，返回结构化状态 |
 
 aq 按需使用：只调度经它提交的任务，不拦截任何其他命令。
@@ -63,7 +62,6 @@ aq 按需使用：只调度经它提交的任务，不拦截任何其他命令�
 ## 特性
 
 - **不用申报资源。** 每条命令要多少 CPU、内存，按它在同一仓库里的历史实测来估。
-- **重复执行合并。** 同一份代码（按 git 看得到的内容）上的同一条命令只跑一次，所有调用方拿到同一个结果；要单独跑加 `--fresh`。
 - **每次借都是新设备。** iOS 模拟器和 Android 模拟器每次借用时新建、归还即删，浏览器会话也一样。
 - **自用手机不会被借走。** 真机只借配置里登记过的。
 - **自动收尾。** 借用者已退出或闲置的设备会被收回；runner 崩溃不会留下执行到一半的命令。
@@ -142,13 +140,11 @@ aq status --top                     # 实时仪表盘，类似 htop（Ctrl-C 退
 
 ### 输出
 
-每条命令每个对象输出一行 JSON，按 `status`（`queued`、`running`、`ok`、`failed`、`held`、`rejected` 等）决定下一步。下面是两个 agent 提交同一个编译、第三个提交测试时的输出（id 和路径已缩短）：
+每条命令每个对象输出一行 JSON，按 `status`（`queued`、`running`、`ok`、`failed`、`held`、`rejected` 等）决定下一步。下面是一个 agent 提交编译、另一个提交测试时的输出（id 和路径已缩短）：
 
 ```console
 $ aq run --wait 0 -- ./build.sh
-{"id":"ex_01m7znrb5p…","status":"queued","next":"aq status ex_01m7znrb5p… --wait 60"}
-$ aq run --wait 0 -- ./build.sh
-{"id":"ex_01m7znrb5p…","status":"running","reused":true,"next":"aq status ex_01m7znrb5p… --wait 100","log":"…/aq/logs/ex_01m7znrb5p….log"}
+{"id":"ex_01m7znrb5p…","status":"running","next":"aq status ex_01m7znrb5p… --wait 100","log":"…/aq/logs/ex_01m7znrb5p….log"}
 $ aq run --wait 0 -- ./test.sh
 {"id":"ex_01m7znrb7z…","status":"queued","next":"aq status ex_01m7znrb7z… --wait 100"}
 ```
@@ -160,10 +156,10 @@ $ aq status --human
 tasks      running 1   queued 1
 resources  CPU 40%   mem 33%   disk 92%   phones 0%   simulators 0
 ex_01m7znrb5p…  running     ./build.sh
-    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB  timeout 1800s  estimate from measurements
     running 1s  process group 41827 alive  runner alive
 ex_01m7znrb7z…  queued      ./test.sh
-    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB  timeout 1800s  estimate from measurements
     queued 1s  waiting for heavy slot  runner alive
 ```
 
@@ -190,7 +186,6 @@ mem = "28G"              # aq 可分配的内存；不写时取物理内存的 3
 sim_slots = 4            # iOS 模拟器加 Android 实例最多几台；不写时每 8G 内存一台
 disk_floor = "50G"       # 磁盘至少保留这么多
 nice = 10                # aq 启动的进程的 CPU 优先级（0～20，0 不降）
-ai_cli = "auto"          # 或写死一条命令，如 "claude -p"
 
 [ios-sim]
 model = "iPhone 17 Pro"   # 默认机型；单次借用可以用 ios-sim:<机型> 换别的
@@ -206,20 +201,18 @@ ids = ["00008150-…"]     # 只借这里登记的真机
 
 ```mermaid
 flowchart LR
-    A["agent A<br/>aq run -- ./build.sh"] --> D
-    B["agent B<br/>aq run -- ./build.sh"] --> D
+    A["agent A<br/>aq run -- ./build.sh"] --> F
+    B["agent B<br/>aq run -- ./test.sh"] --> F
     C["agent C<br/>aq hold ios-sim"] --> F
-    D{"同一份代码上的同一条命令<br/>正在跑吗？"}
-    D -- 是 --> S["共用那次执行的结果"]
-    D -- 否 --> F{"放得下吗？<br/>内存 · 磁盘 · 重任务名额 · 模拟器"}
+    F{"放得下吗？<br/>内存 · 磁盘 · 重任务名额 · 模拟器"}
     F -- 是 --> R["启动命令 /<br/>借出一台新设备"]
     F -- 否 --> Q["排队，并说明在等什么"]
     Q -. "有资源释放" .-> F
 ```
 
 - 没有常驻服务：所有 `aq` 进程共用 `~/.local/state/aq/` 下的一个 SQLite 账本。
-- 资源需求来自同一仓库里同一条命令的历史实测。第一次遇到的命令不等评估，按轻任务立即放行，真跑重了再在运行中改记为重任务；如果调用方 agent 在已验证名单里（目前是 Claude Code 和 Codex），aq 同时在后台请它自己的 CLI 估一次留作参考。
-- 「同一份代码」指 git 看得到的内容：已跟踪文件的改动、未忽略的新文件、登记过的子模块。
+- 资源需求来自同一仓库里同一条命令的历史实测。第一次遇到的命令不等评估，按轻任务立即放行，真跑重了再在运行中改记为重任务。
+- 命令运行期间代码（按 git 看得到的内容：已跟踪文件的改动、未忽略的新文件、登记过的子模块）有变化时，结果带 `content_changed: true`。
 - 借出的设备没还时会自动收回，规则以代码为准，为什么这样定见 [design.md 3.3](docs/design.md#33-设备与回收)。
 
 ## aq 会运行什么
@@ -227,13 +220,12 @@ flowchart LR
 aq 只运行 agent 让它运行的东西：
 
 - `aq run`：轮到时在独立的进程会话里运行给定的命令。
-- 代码指纹：在执行目录运行只读的 `git` 命令（`rev-parse`、`diff HEAD`、`ls-files`、`submodule status`），用来判断能不能共用同一次执行。
+- 代码指纹：在执行目录运行只读的 `git` 命令（`rev-parse`、`diff HEAD`、`ls-files`、`submodule status`），用来判断命令运行期间代码有没有变。
 - `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
-- 第一次遇到某条命令：调用 agent 自己的 CLI 估算资源（见[隐私](#隐私)）。
 
 ## 隐私
 
-aq 在本机运行，不上报任何数据。唯一的对外请求是上面说的首次评估：aq 用 agent 自己的 CLI（如 `claude -p`）发送归一化后的命令、执行目录路径、仓库按扩展名统计的文件数量和大小，以及本机内存容量，走该 CLI 自己的账号和数据政策。把 `ai_cli` 写成固定命令，或使用不在已验证名单里的 agent，可以改变或避免这一点。
+aq 在本机运行，不上报任何数据，自己不发任何网络请求；网络流量只来自它替 agent 运行的命令和工具。
 
 ## 常见问题
 
@@ -247,12 +239,6 @@ aq 在本机运行，不上报任何数据。唯一的对外请求是上面说�
 <summary><b>能在 Linux 或 Windows 上用吗？</b></summary>
 
 不能。aq 用 macOS 的 `libproc` 读进程、用 `simctl` 管模拟器，只能在 macOS 上运行。
-</details>
-
-<details>
-<summary><b>两次执行的环境变量不同，为什么还是共用了结果？</b></summary>
-
-「同一份代码」按 git 看得到的内容判断，环境变量、被忽略的文件、仓库外的脚本和构建缓存都不算在内。不能共用时加 `--fresh`。
 </details>
 
 <details>

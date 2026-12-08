@@ -11,8 +11,6 @@ pub const DEFAULT_NICE: i64 = 10;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub cap: Capacity,
-    /// "auto" 或具体命令（如 "claude -p"）。
-    pub ai_cli: String,
     /// 借 ios-sim 不写 `:<机型>` 时用的机型。
     pub ios_sim_model: String,
     /// 借 android-emu 时默认的镜像、机型、内存从这个 AVD 读；aq 每次新建自己的 AVD，不启动它（CASE-HOLD-16）。
@@ -27,9 +25,7 @@ struct Raw {
     heavy_slots: Option<i64>,
     mem: Option<String>,
     disk_floor: Option<String>,
-    net_slots: Option<i64>,
     sim_slots: Option<i64>,
-    ai_cli: Option<String>,
     nice: Option<i64>,
     #[serde(rename = "ios-sim")]
     ios_sim: Option<Sim>,
@@ -110,7 +106,6 @@ impl Config {
             heavy_slots: raw.heavy_slots.unwrap_or(d.heavy_slots),
             mem_mb: size(&raw.mem, aq_core::capacity::default_mem_mb(physical_mb), "mem")?,
             disk_floor_mb: size(&raw.disk_floor, d.disk_floor_mb, "disk_floor")?,
-            net_slots: raw.net_slots.unwrap_or(d.net_slots),
             sim_slots: raw.sim_slots.unwrap_or_else(|| aq_core::capacity::default_sim_slots(physical_mb)),
             ios_sim_mem_mb: size(&sim_mem, d.ios_sim_mem_mb, "ios-sim.mem")?,
             android_emu_mem_mb: size(&emu_mem, d.android_emu_mem_mb, "android-emu.mem")?,
@@ -118,8 +113,8 @@ impl Config {
             ios_devices: raw.ios_device.map(|i| i.ids).unwrap_or_default(),
             android_devices: raw.android_device.map(|i| i.ids).unwrap_or_default(),
         };
-        if cap.heavy_slots < 0 || cap.net_slots < 0 || cap.sim_slots < 0 {
-            return Err("heavy_slots, net_slots and sim_slots cannot be negative".into());
+        if cap.heavy_slots < 0 || cap.sim_slots < 0 {
+            return Err("heavy_slots and sim_slots cannot be negative".into());
         }
         let nice = raw.nice.unwrap_or(DEFAULT_NICE);
         if !(0..=20).contains(&nice) {
@@ -127,7 +122,6 @@ impl Config {
         }
         Ok(Config {
             cap,
-            ai_cli: raw.ai_cli.unwrap_or_else(|| "auto".into()),
             ios_sim_model: sim_model.unwrap_or_else(|| "iPhone 17 Pro".into()),
             android_avd: avd.unwrap_or_else(|| "Pixel_8_API_35".into()),
             nice: nice as i32,
@@ -145,8 +139,6 @@ mod tests {
             r#"heavy_slots = 2
 mem = "28G"
 disk_floor = "50G"
-net_slots = 3
-ai_cli = "auto"
 [ios-sim]
 model = "iPhone 17 Pro"
 mem = "3G"

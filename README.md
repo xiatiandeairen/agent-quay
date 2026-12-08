@@ -6,7 +6,7 @@
 
 **A local queue and device lender for parallel AI agent sessions on one Mac.**
 
-Builds take turns instead of swapping the machine to death, identical builds run once,<br>
+Builds take turns instead of swapping the machine to death,<br>
 and simulators, devices and test accounts go to one agent at a time.
 
 [![Release](https://img.shields.io/github/v/release/xiatiandeairen/agent-quay?color=2b7bb9)](https://github.com/xiatiandeairen/agent-quay/releases)
@@ -55,7 +55,6 @@ When several agent sessions (Claude Code, Codex, …) work on the same machine, 
 | --- | --- |
 | Several builds at once swap the machine to death | Admits heavy tasks by free memory and disk, at most 2 at a time by default; holds everything that needs memory while macOS reports memory pressure |
 | Agents fight over the same simulator, device or test account | Lends each one to a single session; simulators are fresh copies, deleted on return, booted one at a time, at most one per 8 GB of RAM by default |
-| The same code and command run twice | A run already in progress is shared; both callers get its result |
 | Agents poll in loops waiting for results | One command waits and returns a structured status |
 
 aq is opt-in: it schedules only what agents submit through it and never blocks other commands.
@@ -63,7 +62,6 @@ aq is opt-in: it schedules only what agents submit through it and never blocks o
 ## Features
 
 - **No manifests to write.** Each command's CPU and memory needs are measured from its past runs in the same repository.
-- **Shared runs.** The same command on the same code (as git sees it) runs once; every caller gets the result. Pass `--fresh` to opt out.
 - **Fresh devices per borrow.** iOS simulators and Android emulators are created for each hold and deleted on return; browser sessions too.
 - **Your phone stays yours.** Real devices are lent only if you list them in the config.
 - **Self-cleaning.** Devices whose borrower is gone or idle are reclaimed; a crashed runner never leaves a half-started command behind.
@@ -142,13 +140,11 @@ Device types for `hold`: `ios-sim`, `android-emu`, `ios-device`, `android-device
 
 ### Output
 
-Each command prints one JSON line per object; act on its `status` (`queued`, `running`, `ok`, `failed`, `held`, `rejected`, …). Two agents submitting the same build, then a third submitting the tests (ids and paths shortened):
+Each command prints one JSON line per object; act on its `status` (`queued`, `running`, `ok`, `failed`, `held`, `rejected`, …). An agent submitting a build, then another submitting the tests (ids and paths shortened):
 
 ```console
 $ aq run --wait 0 -- ./build.sh
-{"id":"ex_01m7znrb5p…","status":"queued","next":"aq status ex_01m7znrb5p… --wait 60"}
-$ aq run --wait 0 -- ./build.sh
-{"id":"ex_01m7znrb5p…","status":"running","reused":true,"next":"aq status ex_01m7znrb5p… --wait 100","log":"…/aq/logs/ex_01m7znrb5p….log"}
+{"id":"ex_01m7znrb5p…","status":"running","next":"aq status ex_01m7znrb5p… --wait 100","log":"…/aq/logs/ex_01m7znrb5p….log"}
 $ aq run --wait 0 -- ./test.sh
 {"id":"ex_01m7znrb7z…","status":"queued","next":"aq status ex_01m7znrb7z… --wait 100"}
 ```
@@ -160,10 +156,10 @@ $ aq status --human
 tasks      running 1   queued 1
 resources  CPU 40%   mem 33%   disk 92%   phones 0%   simulators 0
 ex_01m7znrb5p…  running     ./build.sh
-    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB  timeout 1800s  estimate from measurements
     running 1s  process group 41827 alive  runner alive
 ex_01m7znrb7z…  queued      ./test.sh
-    booked heavy true mem 11MB download false  timeout 1800s  estimate from measurements
+    booked heavy true mem 11MB  timeout 1800s  estimate from measurements
     queued 1s  waiting for heavy slot  runner alive
 ```
 
@@ -190,7 +186,6 @@ mem = "28G"              # memory aq may hand out; default 3/4 of RAM
 sim_slots = 4            # iOS simulators + Android emulators at once; default one per 8 GB of RAM
 disk_floor = "50G"       # keep at least this much disk free
 nice = 10                # CPU priority of everything aq starts (0-20, 0 = off)
-ai_cli = "auto"          # or a fixed command, e.g. "claude -p"
 
 [ios-sim]
 model = "iPhone 17 Pro"   # default model; a hold can ask for another with ios-sim:<model>
@@ -206,20 +201,18 @@ ids = ["00008150-…"]     # only devices listed here are ever lent
 
 ```mermaid
 flowchart LR
-    A["agent A<br/>aq run -- ./build.sh"] --> D
-    B["agent B<br/>aq run -- ./build.sh"] --> D
+    A["agent A<br/>aq run -- ./build.sh"] --> F
+    B["agent B<br/>aq run -- ./test.sh"] --> F
     C["agent C<br/>aq hold ios-sim"] --> F
-    D{"same command on the same code<br/>already running?"}
-    D -- yes --> S["share that run's result"]
-    D -- no --> F{"room for it?<br/>memory · disk · heavy slots · simulators"}
+    F{"room for it?<br/>memory · disk · heavy slots · simulators"}
     F -- yes --> R["start the command /<br/>lend a fresh device"]
     F -- no --> Q["queue and report<br/>what it waits for"]
     Q -. "something is freed" .-> F
 ```
 
 - No daemon: every `aq` process works on one SQLite ledger under `~/.local/state/aq/`.
-- Resource needs come from past runs of the same command in the same repository. A command seen for the first time starts right away as a light task and is reclassified as heavy while it runs if it turns out to be; if the calling agent is on the verified list (currently Claude Code and Codex), aq also asks that agent's own CLI for an estimate in the background for later reference.
-- "Same code" means what git can see: changes to tracked files, untracked files that are not ignored, and registered submodules.
+- Resource needs come from past runs of the same command in the same repository. A command seen for the first time starts right away as a light task and is reclassified as heavy while it runs if it turns out to be.
+- If the code (as git sees it: tracked changes, untracked files that are not ignored, registered submodules) changed while a command ran, its result carries `content_changed: true`.
 - A borrowed device that is not returned is reclaimed automatically; the rules are in the code; [design.md 3.3](docs/design.md#33-设备与回收) explains why.
 
 ## What aq runs
@@ -227,13 +220,12 @@ flowchart LR
 aq only runs what an agent asks it to:
 
 - `aq run`: the given command, in its own process session, once there is room for it.
-- Code fingerprint: read-only `git` commands (`rev-parse`, `diff HEAD`, `ls-files`, `submodule status`) in the working directory, so identical runs can be shared.
+- Code fingerprint: read-only `git` commands (`rev-parse`, `diff HEAD`, `ls-files`, `submodule status`) in the working directory, to tell whether the code changed while a command ran.
 - `aq hold`: `xcrun simctl` to create, boot and delete simulators; the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
-- First run of a new command: the calling agent's CLI, for an estimate (see [Privacy](#privacy)).
 
 ## Privacy
 
-aq runs locally and does not send telemetry. The only outbound traffic is the first-time estimate above: aq runs the agent's CLI (e.g. `claude -p`) with the normalized command line, the working directory path, file counts and sizes by extension of the repository, and the machine's memory capacity, under that CLI's own account and data policy. Set `ai_cli` to a fixed command, or use an agent outside the verified list, to change or avoid this.
+aq runs locally, does not send telemetry and makes no network requests of its own. Network traffic comes only from the commands and tools it runs for agents.
 
 ## FAQ
 
@@ -247,12 +239,6 @@ No. aq only schedules what is submitted through `aq run` and `aq hold`. Anything
 <summary><b>Does it work on Linux or Windows?</b></summary>
 
 No. aq reads processes through macOS `libproc` and manages simulators with `simctl`, so it runs on macOS only.
-</details>
-
-<details>
-<summary><b>Two runs share a result but my environment variables differ. Why?</b></summary>
-
-"Same code" is decided by what git can see. Environment variables, ignored files, scripts outside the repository and build caches are not part of it. Pass `--fresh` when a run must not be shared.
 </details>
 
 <details>

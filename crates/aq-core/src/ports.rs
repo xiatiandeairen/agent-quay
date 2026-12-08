@@ -14,10 +14,8 @@ pub trait Clock {
 /// 一个工作区的定位与内容指纹。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoInfo {
-    /// git common dir：同一仓库的所有 worktree 相同，用作评估缓存的仓库键。
+    /// git common dir：同一仓库的所有 worktree 相同，用作实测归类的仓库键。
     pub common_dir: String,
-    /// 执行目录相对 worktree 根的路径（根目录为空串）。
-    pub rel_cwd: String,
     /// 干净时 = HEAD SHA；有改动时 = SHA+dirty.<摘要>。算不出时为 None。
     pub fingerprint: Option<String>,
 }
@@ -75,11 +73,6 @@ pub trait Simulator {
 /// 真机探测：列出本机此刻看得到的某类真机及其可用性。只读；工具缺失、超时、输出看不懂都返回 Err（原因给人看）。
 pub trait RealDevices {
     fn scan(&self, t: DeviceType) -> Result<Vec<Seen>, String>;
-}
-
-pub trait AiCli {
-    /// 提示词从标准输入传入；超时或失败返回 Err。
-    fn ask(&self, prompt: &str) -> Result<String, String>;
 }
 
 /// 文件锁：拿得到 = 持有者已不在。

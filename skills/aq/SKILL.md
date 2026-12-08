@@ -9,12 +9,11 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 ## 常用命令写成脚本
 
-命令原文固定，别的 agent 跑同一件事时才能共用结果。
+命令原文固定，aq 才能按同一类命令的历次实测给它记账，不会每次都当首次见到。
 
 - 命令本身短而固定（如 `cargo test`）就直接用。
 - 先用项目已有入口：`just`、`make`、`npm run` 等 → `aq run -- just test`。
 - 没有就在仓库 `scripts/` 下建脚本，一个用途一个（如 `scripts/build.sh`、`scripts/test.sh`），设备 id 等变化的值从脚本参数传入。新建脚本提交前先问用户。
-- 脚本放在仓库里被 git 跟踪或未忽略的位置；放在忽略目录或仓库外，改了脚本后可能拿到别人用旧脚本跑出的结果。
 - 管道、`&&`、环境变量写进脚本里；`aq run` 不经过 shell。
 
 ## 跑编译或测试
@@ -31,7 +30,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 这一步结束的标准：每个 id 都拿到终态（ok / failed / timeout / interrupted / cancelled / rejected）。还在 queued、running 时不下结论。
 
-`reused: true` 表示别人正在跑同一份代码的同一条命令，你共用它的结果；需要单独跑时加 `--fresh`。不要的任务用 `aq cancel <id>`；返回 `running` 且带 `cancel_requested: true` 时，稍后用 `aq status <id>` 读回终态。
+不要的任务用 `aq cancel <id>`；返回 `running` 且带 `cancel_requested: true` 时，稍后用 `aq status <id>` 读回终态。
 
 ## 借设备和账号
 

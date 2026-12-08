@@ -7,7 +7,7 @@ fn ex(id: &str, status: ExecStatus, at: i64) -> ExecView {
         status,
         submitted_at: at,
         started_at: None,
-        res: Some(Resources { heavy: true, mem_mb: 1000, uses_net: false }),
+        res: Some(Resources { heavy: true, mem_mb: 1000 }),
         timeout_s: Some(1800),
         pgid: None,
         argv: vec![],

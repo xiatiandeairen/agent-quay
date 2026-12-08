@@ -102,17 +102,12 @@ impl Git for RealGit {
     fn locate(&self, cwd: &str) -> Result<Option<RepoInfo>, String> {
         let cx = Ctx { deadline: Instant::now() + self.budget };
         let dir = Path::new(cwd);
-        let Ok(out) = cx.git(dir, &["rev-parse", "--show-toplevel", "--git-common-dir", "--show-prefix"]) else {
-            return Ok(None); // 不在 git 仓库里（CASE-REUSE-4）
+        let Ok(out) = cx.git(dir, &["rev-parse", "--show-toplevel", "--git-common-dir"]) else {
+            return Ok(None); // 不在 git 仓库里：没有指纹
         };
         let mut lines = out.lines();
         let (Some(top), Some(common)) = (lines.next(), lines.next()) else { return Ok(None) };
-        let prefix = lines.next().unwrap_or("").trim_end_matches('/').to_string();
         let top = PathBuf::from(top);
-        Ok(Some(RepoInfo {
-            common_dir: abs(dir, common).to_string_lossy().into_owned(),
-            rel_cwd: prefix,
-            fingerprint: fingerprint(&cx, &top).ok(),
-        }))
+        Ok(Some(RepoInfo { common_dir: abs(dir, common).to_string_lossy().into_owned(), fingerprint: fingerprint(&cx, &top).ok() }))
     }
 }

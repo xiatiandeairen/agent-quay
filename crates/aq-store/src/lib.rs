@@ -4,7 +4,6 @@
 
 mod exec;
 mod hold;
-mod profile;
 mod retention;
 mod snapshot;
 
@@ -16,7 +15,6 @@ use rusqlite_migration::{Migrations, M};
 
 pub use exec::{ExecRow, Finish, NewExec};
 pub use hold::{HoldRow, NewHold};
-pub use profile::Profile;
 pub use rusqlite::types::{FromSql, FromSqlResult, ValueRef};
 pub use rusqlite::Connection as Conn;
 pub use rusqlite::ToSql;
@@ -126,12 +124,11 @@ pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-pub use exec::{active_execs, find_inflight, get_exec, history, machine_history, measured_before};
+pub use exec::{active_execs, get_exec, history, machine_history, measured_before};
 pub use exec::{
     cancel_queued, cancel_running, finish, insert_exec, interrupt, mark_heavy, mark_running, reject_exec, request_cancel, set_estimate,
 };
 pub use hold::{accounts, active_holds, allocate, clear_allocation, devices, end_hold, get_hold, insert_hold, mark_held, set_device};
 pub use hold::{delete_device_row, orphan_sim_rows, reject_hold};
-pub use profile::{get_profile, put_profile};
 pub use retention::prune;
 pub use snapshot::snapshot;

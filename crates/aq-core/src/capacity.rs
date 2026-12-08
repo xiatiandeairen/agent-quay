@@ -7,7 +7,6 @@ pub struct Capacity {
     pub heavy_slots: i64,
     pub mem_mb: i64,
     pub disk_floor_mb: i64,
-    pub net_slots: i64,
     /// 同时存在的 iOS 模拟器加 Android 实例最多几台（浏览器会话不算，CASE-HOLD-12）。
     pub sim_slots: i64,
     pub ios_sim_mem_mb: i64,
@@ -65,7 +64,6 @@ impl Default for Capacity {
             heavy_slots: 2,
             mem_mb: 28 * 1024,
             disk_floor_mb: 50 * 1024,
-            net_slots: 3,
             sim_slots: 4,
             ios_sim_mem_mb: 3 * 1024,
             android_emu_mem_mb: 4 * 1024,

@@ -117,7 +117,7 @@ pub fn watch(ctx: &Ctx, store: &Store, e: &ExecRow, mut gate: Gate) -> AppResult
         std::thread::sleep(Duration::from_millis(20u64 << rounds.min(5)).min(SAMPLE).min(ctx.tuning.poll));
         rounds += 1;
     };
-    // 只取命令这一个进程的用量（wait4）；回收失败时只用采样值（CASE-EST-8）
+    // 只取命令这一个进程的用量（wait4）；回收失败时只用采样值；不把 runner 自己调的 git 等算进来
     let (cpu_s, maxrss_mb) = exit.map_or((0.0, 0), |x| (x.cpu_s, x.maxrss_mb));
     let wall = start_wall.elapsed().as_secs_f64().max(0.001);
     let exit_code = if matches!(status, ExecStatus::Ok | ExecStatus::Failed) { code } else { None };

@@ -41,14 +41,12 @@ fn runner_state(ctx: &Ctx, id: &str) -> &'static str {
     }
 }
 
-/// 评估来自哪里：提交前同类命令已有实测 → 实测；否则有 AI 缓存 → AI 评估；否则首次见到。
+/// 评估来自哪里：提交前同类命令已有实测 → 实测；否则首次见到。
 pub(super) fn source(store: &Store, e: &ExecRow) -> aq_core::estimate::Source {
     use aq_core::estimate::Source;
     let c = store.conn();
     if aq_store::measured_before(c, &e.profile_key, e.submitted_at).unwrap_or(0) > 0 {
         Source::Measured
-    } else if aq_store::get_profile(c, &e.profile_key).ok().flatten().is_some() {
-        Source::Ai
     } else {
         Source::FirstSeen
     }
@@ -68,17 +66,16 @@ fn waiting_why(adm: &aq_core::admit::AdmitResult, id: &str) -> Vec<String> {
 
 fn exec_line(ctx: &Ctx, store: &Store, e: &ExecRow, adm: &aq_core::admit::AdmitResult) -> String {
     let now = ctx.now();
-    let fp = e.fingerprint.as_deref().map_or("none (not in git, or --fresh)".to_string(), |f| {
+    let fp = e.fingerprint.as_deref().map_or("none (not in git)".to_string(), |f| {
         f.chars().take(12).collect::<String>() + if f.contains("dirty") { "+dirty" } else { "" }
     });
     let mut s = format!("{}  {:<11} {}\n    dir {}  fingerprint {}", e.id, e.status.as_str(), short(&e.argv), e.cwd, fp);
     if let Some(r) = e.res {
         let _ = write!(
             s,
-            "\n    booked heavy {} mem {}MB download {}  timeout {}s  estimate from {}",
+            "\n    booked heavy {} mem {}MB  timeout {}s  estimate from {}",
             r.heavy,
             r.mem_mb,
-            r.uses_net,
             e.timeout_s.unwrap_or(0),
             source(store, e).label()
         );

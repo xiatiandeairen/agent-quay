@@ -99,7 +99,6 @@ fn kind_en(k: &Kind) -> String {
         Kind::ColdStart => "previous simulator boot".into(),
         Kind::SimSlots => "simulator limit".into(),
         Kind::DiskFull => "disk (needs cleanup)".into(),
-        Kind::Net => "download slot".into(),
         Kind::Device(t) => t.to_string(),
         Kind::Account(a) => format!("account {a}"),
     }
@@ -112,7 +111,6 @@ fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<
     } else {
         let src = match super::human::source(store, e) {
             Source::Measured => "measured",
-            Source::Ai => "AI",
             Source::FirstSeen => "first seen",
         };
         (e.started_at.unwrap_or(now), format!("estimate: {src}"))

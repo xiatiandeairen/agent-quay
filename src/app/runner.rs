@@ -36,8 +36,8 @@ fn load(store: &mut Store, id: &str) -> AppResult<Option<ExecRow>> {
     store.tx(|c| Ok::<_, AppError>(aq_store::get_exec(c, id)?))
 }
 
-/// 返回 None 表示已拒绝；Some(true) 表示首次见到、放行后要在后台评估。
-fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<bool>> {
+/// 返回 None 表示已拒绝。
+fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<()>> {
     let est = estimate::estimate(ctx, store, e)?;
     ctx.log_note(
         &e.id,
@@ -50,7 +50,7 @@ fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<bool>
         return Ok(None);
     }
     store.tx(|c| aq_store::set_estimate(c, &e.id, &est.res, est.timeout_s))?;
-    Ok(Some(est.source == aq_core::estimate::Source::FirstSeen))
+    Ok(Some(()))
 }
 
 fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
@@ -151,21 +151,14 @@ pub fn run(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<()>
     if e.status != ExecStatus::Queued {
         return Ok(());
     }
-    let mut learn = false;
     if e.res.is_none() {
-        let Some(first) = evaluate(ctx, store, &e)? else { return Ok(()) };
-        learn = first;
+        if evaluate(ctx, store, &e)?.is_none() {
+            return Ok(());
+        }
         let Some(fresh) = load(store, id)? else { return Ok(()) };
         e = fresh;
     }
-    // 首次见到的命令：AI 评估和排队、执行同时进行，不挡放行（CASE-EST-13）；runner 退出前等它写完缓存
-    std::thread::scope(|s| {
-        if learn {
-            let row = e.clone();
-            s.spawn(move || estimate::learn(ctx, &row));
-        }
-        execute(ctx, store, &e)
-    })
+    execute(ctx, store, &e)
 }
 
 fn execute(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<()> {

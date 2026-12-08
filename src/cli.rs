@@ -22,11 +22,8 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Cmd {
-    /// Submit a command: aq run [--fresh] [--wait <secs>] [--human] -- <command> [args...]
+    /// Submit a command: aq run [--wait <secs>] [--human] -- <command> [args...]
     Run {
-        /// Do not join an identical execution that is already queued or running
-        #[arg(long)]
-        fresh: bool,
         /// Wait at most this many seconds (default 100; 0 submits without waiting)
         #[arg(long)]
         wait: Option<u64>,

@@ -49,7 +49,7 @@ pub fn cancel(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)>
         Ok::<_, AppError>(aq_store::get_exec(c, id)?.unwrap_or(e))
     })?;
     let e = if e.status == ExecStatus::Running { wait_cancelled(ctx, store, &e)? } else { e };
-    let mut v = view::exec_json(ctx, &e, None, None);
+    let mut v = view::exec_json(ctx, &e, None);
     // 已停完（或本来就结束了）即 0；进程还没停，调用方要接着等，与 running 同为 2（CASE-CANCEL-6）
     let code = if e.status == ExecStatus::Running {
         v["cancel_requested"] = serde_json::json!(true);

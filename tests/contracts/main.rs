@@ -8,7 +8,7 @@ mod fakes;
 use std::path::Path;
 
 use aq_core::model::ProcId;
-use aq_core::ports::{AiCli, Clock, Git, Locks, Procs, Simulator, SysRes};
+use aq_core::ports::{Clock, Git, Locks, Procs, Simulator, SysRes};
 
 macro_rules! contract {
     ($name:ident, $check:path, real = $real:expr, fake = $fake:expr) => {
@@ -73,12 +73,7 @@ pub fn sim_contract(s: &dyn Simulator) {
     assert!(s.delete(&udid).is_err(), "删不存在的报错");
 }
 
-pub fn ai_contract(a: &dyn AiCli) {
-    let out = a.ask("评估这条命令").unwrap();
-    assert!(aq_core::estimate::parse_ai(&out, &Default::default(), &Default::default()).is_some(), "{out}");
-}
-
-/// git：仓库外为 None；干净 = HEAD SHA；有改动 = SHA+dirty.；子目录给出相对路径。
+/// git：仓库外为 None；干净 = HEAD SHA；有改动 = SHA+dirty.；子目录与根目录同一仓库、同一指纹。
 pub trait GitWorld {
     fn git(&self) -> &dyn Git;
     fn root(&self) -> &Path;
@@ -91,10 +86,9 @@ pub fn git_contract(w: &dyn GitWorld) {
     let r = w.git().locate(w.root().to_str().unwrap()).unwrap().expect("在仓库里");
     let fp = r.fingerprint.expect("干净时有指纹");
     assert!(fp.len() == 40 && !fp.contains('+'), "{fp}");
-    assert_eq!(r.rel_cwd, "");
     let sub = w.root().join("Modules");
     let r = w.git().locate(sub.to_str().unwrap()).unwrap().unwrap();
-    assert_eq!(r.rel_cwd, "Modules");
+    assert_eq!(r.fingerprint.as_deref(), Some(fp.as_str()));
     w.dirty();
     let d = w.git().locate(w.root().to_str().unwrap()).unwrap().unwrap().fingerprint.unwrap();
     assert!(d.starts_with(&fp) && d.contains("+dirty."), "{d}");
@@ -105,7 +99,6 @@ contract!(procs, super::procs_contract, real = aq_sys::procs::RealProcs, fake = 
 contract!(sysres, super::sysres_contract, real = aq_sys::sysres::RealSys::new(std::env::temp_dir()), fake = super::fakes::FakeSys);
 contract!(locks, super::locks_contract, real = super::fakes::real_locks(), fake = super::fakes::FakeLocks::default());
 contract!(simulator, super::sim_contract, real = super::fakes::simctl_adapter(), fake = super::fakes::FakeSim::default());
-contract!(ai_cli, super::ai_contract, real = super::fakes::ai_command(), fake = super::fakes::FakeAi);
 contract!(git, super::git_contract, real = super::fakes::RealGitWorld::new(), fake = super::fakes::FakeGitWorld::new());
 
 /// 真 simctl：建一台真模拟器再删掉（约十几秒，需要 Xcode）。

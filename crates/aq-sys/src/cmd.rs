@@ -1,4 +1,4 @@
-//! 带超时调用外部命令（git、simctl、AI CLI）。超时后杀掉整个进程组。
+//! 带超时调用外部命令（git、simctl 等）。超时后杀掉整个进程组。
 
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;

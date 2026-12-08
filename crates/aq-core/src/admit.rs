@@ -18,7 +18,6 @@ pub enum Kind {
     SimSlots,
     /// 剩余空间低于底线：只有人删文件才行，不预留给排头（CASE-QUEUE-8）。只挡重任务和新建模拟器。
     DiskFull,
-    Net,
     Device(DeviceType),
     Account(String),
 }
@@ -33,7 +32,6 @@ impl Kind {
             Kind::ColdStart => "previous simulator to finish booting".into(),
             Kind::SimSlots => "simulator limit".into(),
             Kind::DiskFull => "disk (needs cleanup)".into(),
-            Kind::Net => "download slot".into(),
             Kind::Device(t) => format!("device {t}"),
             Kind::Account(a) => format!("account {a}"),
         }
@@ -48,7 +46,6 @@ impl Kind {
             Kind::ColdStart => "cold_start".into(),
             Kind::SimSlots => "sim_slots".into(),
             Kind::DiskFull => "disk_full".into(),
-            Kind::Net => "net".into(),
             Kind::Device(t) => format!("device:{t}"),
             Kind::Account(a) => format!("account:{a}"),
         }
@@ -103,7 +100,6 @@ pub struct Ledger {
     pub mem_acct_mb: i64,
     /// Σ max(0, 记账 − 实际)：已记账但还没用上的内存，实际余量要先扣掉。
     pub mem_unused_mb: i64,
-    pub net: i64,
     pub devices: HashSet<String>,
     pub accounts: HashSet<String>,
     /// 已分配、还在创建的 iOS 模拟器和 Android 实例台数。
@@ -115,7 +111,6 @@ pub struct Ledger {
 impl Ledger {
     pub fn add_exec(&mut self, r: &Resources, used_mem_mb: i64) {
         self.heavy += i64::from(r.heavy);
-        self.net += i64::from(r.uses_net);
         self.mem_acct_mb += r.mem_mb;
         self.mem_unused_mb += (r.mem_mb - used_mem_mb).max(0);
     }
@@ -145,7 +140,6 @@ pub struct Item {
 struct Need {
     heavy: bool,
     mem: i64,
-    net: bool,
     devices: Vec<DeviceType>,
     accounts: Vec<String>,
     exclude: Vec<String>,
@@ -153,11 +147,10 @@ struct Need {
 
 fn need_of(d: &Demand, cap: &Capacity) -> Need {
     match d {
-        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, net: r.uses_net, devices: vec![], accounts: vec![], exclude: vec![] },
+        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], accounts: vec![], exclude: vec![] },
         Demand::Hold(h) => Need {
             heavy: false,
             mem: h.devices.iter().map(|t| cap.sim_mem_mb(*t)).sum(),
-            net: false,
             devices: h.devices.clone(),
             accounts: h.accounts.clone(),
             exclude: h.exclude.clone(),
@@ -200,9 +193,6 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     if writes_much(n) && sys.disk_free_mb < cap.disk_floor_mb {
         miss.insert(Kind::DiskFull);
     }
-    if n.net && l.net >= cap.net_slots {
-        miss.insert(Kind::Net);
-    }
     let mut picked: Vec<Option<String>> = vec![];
     let mut taken: HashSet<String> = HashSet::new();
     for t in &n.devices {
@@ -235,7 +225,6 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
         Kind::Mem | Kind::MemPressure => n.mem > 0,
         Kind::ColdStart | Kind::SimSlots => n.devices.iter().any(|t| cold_boot(*t)),
         Kind::DiskFull => false,
-        Kind::Net => n.net,
         Kind::Device(t) => n.devices.contains(t),
         Kind::Account(a) => n.accounts.contains(a),
     })
@@ -243,7 +232,6 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
 
 fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     l.heavy += i64::from(n.heavy);
-    l.net += i64::from(n.net);
     for (t, d) in n.devices.iter().zip(picked) {
         if let Some(d) = d {
             l.devices.insert(d.clone());

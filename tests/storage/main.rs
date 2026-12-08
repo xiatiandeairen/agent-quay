@@ -262,7 +262,7 @@ fn real_month_estimates_match_hand_calc() {
     assert_eq!(d.expected.len(), 4);
     for (kind, e) in &d.expected {
         let hist = aq_store::history(c, kind).unwrap();
-        let est = aq_core::estimate::from_history(&hist, None, &Default::default()).unwrap();
+        let est = aq_core::estimate::from_history(&hist, &Default::default()).unwrap();
         assert_eq!((est.res.mem_mb, est.est_s, est.res.heavy), (e.mem_mb, e.est_s, e.heavy), "{kind}");
     }
 }

@@ -7,11 +7,11 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use crate::{Result, StoreError};
 
 #[derive(Debug, Clone, PartialEq)]
-/// 表里的 `disk_mb`、`disk_delta_mb`、`disk_reliable`、`worktree` 列已不再读写（磁盘只看底线，design.md 3.1）；
+/// 表里的 `disk_mb`、`disk_delta_mb`、`disk_reliable`、`worktree` 列已不再读写（磁盘只看底线，design.md 3.2），
+/// `hash`（同命令合并）、`uses_net`（下载名额）列也不再读写（design.md 3.1）；
 /// 已发布的结构只增不改，列留着，旧记录里的值保留。
 pub struct ExecRow {
     pub id: String,
-    pub hash: Option<String>,
     pub status: ExecStatus,
     pub cwd: String,
     pub argv: Vec<String>,
@@ -31,7 +31,7 @@ pub struct ExecRow {
     pub cpu_avg_cores: Option<f64>,
 }
 
-const COLS: &str = "id, hash, status, cwd, argv, profile_key, fingerprint, content_changed, heavy, mem_mb, uses_net, \
+const COLS: &str = "id, status, cwd, argv, profile_key, fingerprint, content_changed, heavy, mem_mb, \
 timeout_s, submitted_at, started_at, finished_at, pgid, pgid_started_at, cancel_requested, exit_code, peak_mem_mb, cpu_avg_cores";
 
 fn bad(what: &str, v: &str) -> rusqlite::Error {
@@ -39,39 +39,37 @@ fn bad(what: &str, v: &str) -> rusqlite::Error {
 }
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<ExecRow> {
-    let status: String = r.get(2)?;
-    let argv: String = r.get(4)?;
-    // 资源量三个字段由 set_estimate 一起写；只要有一个为空就当作还没评估
-    let res = match (r.get::<_, Option<i64>>(8)?, r.get::<_, Option<i64>>(9)?, r.get::<_, Option<i64>>(10)?) {
-        (Some(h), Some(mem_mb), Some(n)) => Some(Resources { heavy: h == 1, mem_mb, uses_net: n == 1 }),
+    let status: String = r.get(1)?;
+    let argv: String = r.get(3)?;
+    // 资源量由 set_estimate 一起写；只要有一个为空就当作还没评估
+    let res = match (r.get::<_, Option<i64>>(7)?, r.get::<_, Option<i64>>(8)?) {
+        (Some(h), Some(mem_mb)) => Some(Resources { heavy: h == 1, mem_mb }),
         _ => None,
     };
     Ok(ExecRow {
         id: r.get(0)?,
-        hash: r.get(1)?,
         status: ExecStatus::parse(&status).ok_or_else(|| bad("status", &status))?,
-        cwd: r.get(3)?,
+        cwd: r.get(2)?,
         argv: serde_json::from_str(&argv).map_err(|_| bad("argv", &argv))?,
-        profile_key: r.get(5)?,
-        fingerprint: r.get(6)?,
-        content_changed: r.get::<_, Option<i64>>(7)?.map(|v| v == 1),
+        profile_key: r.get(4)?,
+        fingerprint: r.get(5)?,
+        content_changed: r.get::<_, Option<i64>>(6)?.map(|v| v == 1),
         res,
-        timeout_s: r.get(11)?,
-        submitted_at: r.get(12)?,
-        started_at: r.get(13)?,
-        finished_at: r.get(14)?,
-        pgid: r.get(15)?,
-        pgid_started_at: r.get(16)?,
-        cancel_requested: r.get::<_, i64>(17)? == 1,
-        exit_code: r.get(18)?,
-        peak_mem_mb: r.get(19)?,
-        cpu_avg_cores: r.get(20)?,
+        timeout_s: r.get(9)?,
+        submitted_at: r.get(10)?,
+        started_at: r.get(11)?,
+        finished_at: r.get(12)?,
+        pgid: r.get(13)?,
+        pgid_started_at: r.get(14)?,
+        cancel_requested: r.get::<_, i64>(15)? == 1,
+        exit_code: r.get(16)?,
+        peak_mem_mb: r.get(17)?,
+        cpu_avg_cores: r.get(18)?,
     })
 }
 
 pub struct NewExec<'a> {
     pub id: &'a str,
-    pub hash: Option<&'a str>,
     pub cwd: &'a str,
     pub argv: &'a [String],
     pub profile_key: &'a str,
@@ -82,21 +80,10 @@ pub struct NewExec<'a> {
 pub fn insert_exec(c: &Connection, n: &NewExec<'_>) -> Result<()> {
     let argv = serde_json::to_string(n.argv).map_err(|e| StoreError::Sql(e.to_string()))?;
     c.execute(
-        "INSERT INTO executions (id, hash, status, cwd, argv, profile_key, fingerprint, submitted_at) VALUES (?1, ?2, 'queued', ?3, ?4, ?5, ?6, ?7)",
-        params![n.id, n.hash, n.cwd, argv, n.profile_key, n.fingerprint, n.submitted_at],
+        "INSERT INTO executions (id, status, cwd, argv, profile_key, fingerprint, submitted_at) VALUES (?1, 'queued', ?2, ?3, ?4, ?5, ?6)",
+        params![n.id, n.cwd, argv, n.profile_key, n.fingerprint, n.submitted_at],
     )?;
     Ok(())
-}
-
-/// 同 hash 正在排队或运行的执行（两次等值查询，走 one_inflight 索引）。
-pub fn find_inflight(c: &Connection, hash: &str) -> Result<Option<String>> {
-    for st in ["running", "queued"] {
-        let id = c.query_row("SELECT id FROM executions WHERE hash = ?1 AND status = ?2", params![hash, st], |r| r.get(0)).optional()?;
-        if id.is_some() {
-            return Ok(id);
-        }
-    }
-    Ok(None)
 }
 
 pub fn get_exec(c: &Connection, id: &str) -> Result<Option<ExecRow>> {
@@ -124,8 +111,8 @@ fn changed(n: usize, id: &str, what: &str) -> Result<bool> {
 
 pub fn set_estimate(c: &Connection, id: &str, r: &Resources, timeout_s: i64) -> Result<bool> {
     let n = c.execute(
-        "UPDATE executions SET heavy = ?2, mem_mb = ?3, uses_net = ?4, timeout_s = ?5 WHERE id = ?1 AND status = 'queued'",
-        params![id, r.heavy as i64, r.mem_mb, r.uses_net as i64, timeout_s],
+        "UPDATE executions SET heavy = ?2, mem_mb = ?3, timeout_s = ?4 WHERE id = ?1 AND status = 'queued'",
+        params![id, r.heavy as i64, r.mem_mb, timeout_s],
     )?;
     changed(n, id, "set_estimate")
 }
@@ -226,7 +213,7 @@ pub fn measured_before(c: &Connection, profile_key: &str, before: i64) -> Result
     )?)
 }
 
-/// 全机最近 500 次实测：首次见到的命令取中位数，AI 评估的内存以 p90 为上限。
+/// 全机最近 500 次实测：首次见到的命令取中位数。
 pub fn machine_history(c: &Connection) -> Result<MachineHistory> {
     let mut h = MachineHistory::default();
     for st in ["ok", "failed", "timeout"] {

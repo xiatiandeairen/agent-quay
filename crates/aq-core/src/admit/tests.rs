@@ -7,7 +7,7 @@ fn sys() -> SysSample {
     SysSample { mem_total_mb: 36_000, mem_avail_mb: 30_000, disk_total_mb: 1_000_000, disk_free_mb: 500_000, ..SysSample::default() }
 }
 fn ex(id: &str, heavy: bool, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem, uses_net: false }) }
+    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }) }
 }
 fn hold(id: &str, devices: Vec<DeviceType>, accounts: &[&str]) -> Item {
     let accounts = accounts.iter().map(|s| s.to_string()).collect();
@@ -47,7 +47,7 @@ fn actual_memory_limits() {
 #[test]
 fn actual_check_subtracts_booked_but_unused() {
     let mut l = Ledger::default();
-    l.add_exec(&Resources { heavy: false, mem_mb: 10_000, uses_net: false }, 1_000);
+    l.add_exec(&Resources { heavy: false, mem_mb: 10_000 }, 1_000);
     let s = SysSample { mem_avail_mb: 15_000, ..sys() };
     // 实际余量 15000 − 未用上的 9000 = 6000
     let r = admit(&[ex("a", false, 7_000)], l, &cap(), &s);
@@ -56,12 +56,9 @@ fn actual_check_subtracts_booked_but_unused() {
 
 // CASE-QUEUE-2
 #[test]
-fn disk_floor_and_net_slots() {
+fn disk_floor() {
     let s = SysSample { disk_free_mb: 50 * 1024 - 1, ..sys() };
     assert!(admit(&[ex("d", true, 1)], Ledger::default(), &cap(), &s).admitted.is_empty());
-    let l = Ledger { net: 3, ..Ledger::default() };
-    let item = Item { id: "n".into(), demand: Demand::Exec(Resources { heavy: false, mem_mb: 1, uses_net: true }) };
-    assert!(admit(&[item], l, &cap(), &sys()).admitted.is_empty());
 }
 
 // CASE-QUEUE-3
@@ -127,7 +124,7 @@ fn more_phones_than_list() {
 // CASE-EST-9
 #[test]
 fn exec_over_capacity() {
-    let d = Demand::Exec(Resources { heavy: true, mem_mb: 40_000, uses_net: false });
+    let d = Demand::Exec(Resources { heavy: true, mem_mb: 40_000 });
     assert!(unschedulable(&d, &cap()).is_some());
 }
 
