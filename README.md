@@ -153,6 +153,7 @@ $ aq run --wait 0 -- ./test.sh
 
 ```console
 $ aq status --human
+dirs       config …/aq/config.toml  state …/aq
 tasks      running 1   queued 1
 resources  CPU 40%   mem 33%   disk 92%   phones 0%   simulators 0
 ex_01m7znrb5p…  running     ./build.sh
