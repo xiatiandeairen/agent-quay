@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".claude-plugin/icon.png" width="112" alt="aq logo">
+<img src="assets/logo.png" width="112" alt="aq logo">
 
 # aq
 
@@ -24,7 +24,7 @@ English · [简体中文](README.zh-CN.md)
 
 <br>
 
-![Three agents call aq: two identical builds run once and share the result, then the tests wait for the one heavy slot](docs/demo/demo.gif)
+![Three agents call aq: two identical builds run once and share the result, then the tests wait for the one heavy slot](assets/demo.gif)
 
 <sub>Real aq calls; `build.sh` and `test.sh` stand in for heavy builds, and idle waits are cut.</sub>
 

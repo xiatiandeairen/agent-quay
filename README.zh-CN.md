@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".claude-plugin/icon.png" width="112" alt="aq logo">
+<img src="assets/logo.png" width="112" alt="aq logo">
 
 # aq
 
@@ -24,7 +24,7 @@
 
 <br>
 
-![三个 agent 调用 aq：两次相同的编译只跑一次、共用结果，测试排队等那一个重任务名额](docs/demo/demo.gif)
+![三个 agent 调用 aq：两次相同的编译只跑一次、共用结果，测试排队等那一个重任务名额](assets/demo.gif)
 
 <sub>aq 调用都是真实的，`build.sh` 和 `test.sh` 代替重型编译，空等已剪掉。</sub>
 
