@@ -84,7 +84,7 @@ brew install xiatiandeairen/tap/aq
 
 完成后，agent 会用 `aq run -- <编译或测试>`、`aq hold ios-sim` 代替直接调用 `xcodebuild`、`simctl`。想看它们在干什么，另开一个终端运行 `aq status --top`。
 
-其他 agent 请把 [`skills/aq/SKILL.md`](skills/aq/SKILL.md) 交给它，例如在 `AGENTS.md` 里引用这个文件。
+其他 agent 请把 [`skills/agent-quay/SKILL.md`](skills/agent-quay/SKILL.md) 交给它，例如在 `AGENTS.md` 里引用这个文件。
 
 ## 安装
 
@@ -110,7 +110,7 @@ cargo install --git https://github.com/xiatiandeairen/agent-quay --locked
 
 ### Claude Code 插件
 
-插件给每个会话加上 `aq` skill，让 agent 知道什么时候用、怎么用；本机没装 `aq` 时会告诉 agent 怎么装。
+插件给每个会话加上 `agent-quay` skill，让 agent 知道什么时候用、怎么用；本机没装 `aq` 时会告诉 agent 怎么装。
 
 ```text
 /plugin marketplace add xiatiandeairen/agent-quay
@@ -119,7 +119,7 @@ cargo install --git https://github.com/xiatiandeairen/agent-quay --locked
 
 插件包含：
 
-- `aq` skill（`skills/aq/SKILL.md`）：告诉 agent 什么时候、怎么调用 `aq` 的说明，本身不运行任何东西。
+- `agent-quay` skill（`skills/agent-quay/SKILL.md`）：告诉 agent 什么时候、怎么调用 `aq` 的说明，本身不运行任何东西。
 - 一个 SessionStart hook（`hooks/session-start.sh`）：检查 `PATH` 里有没有 `aq`；没有时往会话上下文加一行，让 agent 提醒用户运行 `brew install xiatiandeairen/tap/aq`。不安装任何东西，不改设置，不联网。
 
 插件不带 `aq` 程序本身，也没有 MCP server，`aq` 按上面的方式另装。

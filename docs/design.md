@@ -158,7 +158,7 @@ aq 按需使用：只调度经它提交的任务，不拦截其他命令。
 
 ### 3.5 接口与存储约定的原因
 
-实现：`src/app/view.rs`、`aq_core::model`、`crates/aq-store/migrations/`；agent 看到的说明在 [`skills/aq/SKILL.md`](../skills/aq/SKILL.md)。
+实现：`src/app/view.rs`、`aq_core::model`、`crates/aq-store/migrations/`；agent 看到的说明在 [`skills/agent-quay/SKILL.md`](../skills/agent-quay/SKILL.md)。
 
 - **退出码按调用方的下一步分组**，具体原因看 JSON 的 `status`、`reason`。几处归类的原因：
   - `disk_full` 算「还没完」：任务仍在排队，磁盘腾出后自动开始；需要人清理由 `message` 说明。

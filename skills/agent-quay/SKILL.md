@@ -1,5 +1,5 @@
 ---
-name: aq
+name: agent-quay
 description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test、cargo build/test、gradle）时使用；要用、启动或新建 iOS/Android 模拟器（包括要特定系统版本或机型），要用真机、agent-browser 浏览器、agent-desktop 桌面会话或测试账号时使用；要等待或找回自己提交的任务、借到的设备时也用。
 ---
 

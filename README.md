@@ -84,7 +84,7 @@ brew install xiatiandeairen/tap/aq
 
 That's it: agents now run `aq run -- <build or test>` and `aq hold ios-sim` instead of calling `xcodebuild` or `simctl` directly. To watch them, run `aq status --top` in a spare terminal.
 
-For other agents, point them at [`skills/aq/SKILL.md`](skills/aq/SKILL.md), for example by referencing it from your `AGENTS.md`.
+For other agents, point them at [`skills/agent-quay/SKILL.md`](skills/agent-quay/SKILL.md), for example by referencing it from your `AGENTS.md`.
 
 ## Install
 
@@ -110,7 +110,7 @@ cargo install --git https://github.com/xiatiandeairen/agent-quay --locked
 
 ### Claude Code plugin
 
-The plugin gives every session the `aq` skill, so agents know when and how to use it, and tells the agent how to install `aq` if it is missing.
+The plugin gives every session the `agent-quay` skill, so agents know when and how to use it, and tells the agent how to install `aq` if it is missing.
 
 ```text
 /plugin marketplace add xiatiandeairen/agent-quay
@@ -119,7 +119,7 @@ The plugin gives every session the `aq` skill, so agents know when and how to us
 
 What the plugin contains:
 
-- The `aq` skill (`skills/aq/SKILL.md`): instructions that tell the agent when and how to call `aq`. It runs nothing by itself.
+- The `agent-quay` skill (`skills/agent-quay/SKILL.md`): instructions that tell the agent when and how to call `aq`. It runs nothing by itself.
 - A SessionStart hook (`hooks/session-start.sh`): checks whether `aq` is on `PATH`. If it is missing, it adds one line to the session context asking the agent to tell the user to run `brew install xiatiandeairen/tap/aq`. It does not install anything, change any setting or use the network.
 
 The plugin does not ship the `aq` binary or any MCP server. Install `aq` separately as shown above.
