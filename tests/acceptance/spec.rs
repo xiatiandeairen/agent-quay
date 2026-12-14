@@ -135,7 +135,7 @@ fn unfit_android_combinations_are_rejected_at_submit() {
 fn spec_on_other_devices_and_bad_forms_are_usage_errors() {
     let e = Env::new();
     for (arg, want) in [
-        ("ios-device@27", "ios-device does not take @version or :model"),
+        ("ios-device@27", "ios-device does not take @version"),
         ("browser:x", "browser does not take"),
         ("desktop@1", "desktop does not take"),
         ("ios-sim@", "empty version"),
