@@ -1,4 +1,4 @@
-//! 借出的设备是否在用（design.md 3.3）：aq 之外的进程、aq run 的参数；借期（--for）。
+//! 借出的设备是否在用：aq 之外的进程、aq run 的参数；借期（--for）。
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};

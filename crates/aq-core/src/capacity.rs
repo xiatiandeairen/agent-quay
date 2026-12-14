@@ -78,7 +78,7 @@ impl Default for Capacity {
 /// 时间阈值。验收测试通过环境变量缩短，正式值见各字段注释。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Limits {
-    /// 设备连续多久没人用就收回借用：30 分钟（design.md 3.3）。
+    /// 设备连续多久没人用就收回借用：30 分钟。
     pub idle_reclaim_ms: i64,
     /// 没写 `--for` 的借用借出多久后收回，不管是否在用：1 小时（CASE-RECLAIM-9）。
     pub default_hold_ms: i64,

@@ -18,7 +18,7 @@ and simulators, devices and test accounts go to one agent at a time.
 
 English · [简体中文](README.zh-CN.md)
 
-[Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [FAQ](#faq) · [Design notes](docs/design.md)
+[Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [FAQ](#faq)
 
 </div>
 
@@ -214,7 +214,7 @@ flowchart LR
 - No daemon: every `aq` process works on one SQLite ledger under `~/.local/state/aq/`.
 - Resource needs come from past runs of the same command in the same repository. A command seen for the first time starts right away as a light task and is reclassified as heavy while it runs if it turns out to be.
 - If the code (as git sees it: tracked changes, untracked files that are not ignored, registered submodules) changed while a command ran, its result carries `content_changed: true`.
-- A borrowed device that is not returned is reclaimed automatically; the rules are in the code; [design.md 3.3](docs/design.md#33-设备与回收) explains why.
+- A borrowed device that is not returned is reclaimed automatically; the rules are in the code.
 
 ## What aq runs
 
@@ -266,7 +266,7 @@ Issues and pull requests are welcome. Before sending a change:
 
 - Run `just check`: format, clippy, tests, size limits and the case table must all pass.
 - Add new behavior to [`docs/cases.md`](docs/cases.md) first, then tag the test that guards it with its `CASE-*` id.
-- Read [`docs/design.md`](docs/design.md) for the scope (what aq does and does not own) and why each mechanism is the way it is.
+- Read [`AGENTS.md`](AGENTS.md) (Chinese) for the scope (what aq does and does not own) and the hard constraints.
 
 ## License
 

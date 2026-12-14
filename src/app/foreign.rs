@@ -50,7 +50,7 @@ pub fn sweep(ctx: &Ctx, store: &Store, sim: &dyn Simulator, list: &[(String, Str
     Ok(())
 }
 
-/// 此刻有进程在用的 UDID。本账本自己的执行、借用的 runner 及其后代不算（与借用的在用判定一致，design.md 3.3）。
+/// 此刻有进程在用的 UDID。本账本自己的执行、借用的 runner 及其后代不算（与借用的在用判定一致）。
 fn in_use<'a>(store: &Store, udids: impl IntoIterator<Item = &'a str>) -> AppResult<HashSet<String>> {
     let execs = aq_store::active_execs(store.conn())?.into_iter().map(|e| e.id);
     let known: HashSet<String> = execs.chain(aq_store::active_holds(store.conn())?.into_iter().map(|h| h.id)).collect();
