@@ -17,7 +17,7 @@ pub fn support_dir() -> PathBuf {
 pub struct Env {
     pub dir: tempfile::TempDir,
     pub extra: std::cell::RefCell<Vec<(String, String)>>,
-    /// 测试自己传给 aq 的参数和目录：aq 原样回显它们不算违反「输出只用英文」（CASE-LANG-3）。
+    /// 测试自己传给 aq 的参数和目录：aq 原样回显它们不算违反「输出只用英文」。
     pub user_text: std::cell::RefCell<Vec<String>>,
 }
 
@@ -26,7 +26,7 @@ fn has_cjk(s: &str) -> bool {
     s.chars().any(|c| matches!(c as u32, 0x3000..=0x303F | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF))
 }
 
-/// 去掉用户自己写的内容后，输出里不能再有中文（CASE-LANG-1、CASE-LANG-2）。
+/// 去掉用户自己写的内容后，输出里不能再有中文。
 pub fn assert_english(what: &str, text: &str, user: &[String]) {
     let mut t = text.to_string();
     let mut user: Vec<&String> = user.iter().collect();
@@ -155,13 +155,14 @@ impl Env {
 
     /// 覆盖系统实测值（可用内存、剩余磁盘，单位 MB）。
     pub fn set_sys(&self, mem_avail_mb: i64, disk_free_mb: i64) {
-        let v = serde_json::json!({"mem_total_mb": 36_864, "mem_avail_mb": mem_avail_mb, "disk_total_mb": 1_000_000, "disk_free_mb": disk_free_mb, "cpu_pct": 20});
+        // 压力和换出也钉住：不写就读本机实时值，机器忙时整组借用测试都在等内存（结果随负载变）
+        let v = serde_json::json!({"mem_total_mb": 36_864, "mem_avail_mb": mem_avail_mb, "disk_total_mb": 1_000_000, "disk_free_mb": disk_free_mb, "cpu_pct": 20, "pressure": "normal", "swapping": false});
         std::fs::write(self.path("sys.json"), v.to_string()).expect("sys");
     }
 
     /// 在 set_sys 的基础读数上再覆盖别的字段（内存压力、换出、设备内存）。
     pub fn set_sys_with(&self, extra: serde_json::Value) {
-        let mut v = serde_json::json!({"mem_total_mb": 36_864, "mem_avail_mb": 30_000, "disk_total_mb": 1_000_000, "disk_free_mb": 500_000, "cpu_pct": 20});
+        let mut v = serde_json::json!({"mem_total_mb": 36_864, "mem_avail_mb": 30_000, "disk_total_mb": 1_000_000, "disk_free_mb": 500_000, "cpu_pct": 20, "pressure": "normal", "swapping": false});
         if let (Some(o), Some(x)) = (v.as_object_mut(), extra.as_object()) {
             o.extend(x.clone());
         }

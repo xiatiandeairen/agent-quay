@@ -1,0 +1,12 @@
+expect-output: SystemTime
+diff --git a/crates/aq-core/src/signature.rs b/crates/aq-core/src/signature.rs
+--- a/crates/aq-core/src/signature.rs
++++ b/crates/aq-core/src/signature.rs
+@@ -175,3 +175,7 @@
+         assert_eq!(f(&[]), NO_FAMILY);
+     }
+ }
++
++pub fn now_ms() -> u128 {
++    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
++}

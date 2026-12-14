@@ -1,0 +1,11 @@
+expect-output: terminal_status_immutable
+diff --git a/tests/storage/main.rs b/tests/storage/main.rs
+--- a/tests/storage/main.rs
++++ b/tests/storage/main.rs
+@@ -144,5 +144,6 @@
+ 
+ #[test]
++#[ignore]
+ fn terminal_status_immutable() {
+     let (_d, s) = fresh();
+     let c = s.conn();

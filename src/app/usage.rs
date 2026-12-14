@@ -25,7 +25,7 @@ pub fn in_use(s: &Snapshot) -> HashSet<String> {
     devs.iter().filter(|d| d.device.as_ref().is_some_and(|id| busy.contains(id))).map(|d| d.hold_id.clone()).collect()
 }
 
-/// 把 holds/<id>.used 的修改时间改成现在（CASE-RECLAIM-4）。
+/// 把 holds/<id>.used 的修改时间改成现在。
 pub fn mark_used(ctx: &Ctx, id: &str) {
     let path = ctx.dirs.used_file(id);
     if let Ok(f) = File::options().create(true).append(true).open(&path) {

@@ -1,0 +1,15 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,11 @@
+     }
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn shell() {
++        let _ = std::process::Command::new("sh").arg("-c").arg("true").status();
++    }
++}

@@ -1,0 +1,12 @@
+diff --git a/src/app/release.rs b/src/app/release.rs
+--- a/src/app/release.rs
++++ b/src/app/release.rs
+@@ -66,7 +66,7 @@
+     let deadline = Instant::now() + ctx.tuning.kill_grace + Duration::from_secs(5);
+     if let Some(_runner_lock) = ctx.locks.try_lock(&e.id).map_err(AppError::Fatal)? {
+         if let Some(pg) = e.pgid.zip(e.pgid_started_at).map(|(pid, started_at)| ProcId { pid, started_at }) {
+-            if ctx.procs.group_alive(pg) {
++            if pg.pid > 0 {
+                 stop_group(ctx, pg.pid);
+             }
+         }

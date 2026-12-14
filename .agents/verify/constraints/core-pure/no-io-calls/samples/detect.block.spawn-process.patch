@@ -1,0 +1,12 @@
+expect-output: Command
+diff --git a/crates/aq-core/src/signature.rs b/crates/aq-core/src/signature.rs
+--- a/crates/aq-core/src/signature.rs
++++ b/crates/aq-core/src/signature.rs
+@@ -175,3 +175,7 @@
+         assert_eq!(f(&[]), NO_FAMILY);
+     }
+ }
++
++pub fn run() -> bool {
++    std::process::Command::new("true").status().is_ok()
++}

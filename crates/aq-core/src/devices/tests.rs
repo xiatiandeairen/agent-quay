@@ -8,7 +8,6 @@ fn seen(kind: DeviceType, id: &str, problem: Option<&str>) -> Seen {
     Seen { kind, id: id.into(), name: id.into(), problem: problem.map(String::from) }
 }
 
-// CASE-DEV-1
 #[test]
 fn devicectl_real_output_wired_and_wireless_usable_sims_skipped() {
     let s = parse_devicectl(SAMPLE).unwrap();
@@ -16,7 +15,6 @@ fn devicectl_real_output_wired_and_wireless_usable_sims_skipped() {
     assert_eq!(got, vec![("00008150-000000000001AAAA", "Phone 1", None), ("00008150-000000000002AAAA", "Phone 2", None)]);
 }
 
-// CASE-DEV-2
 #[test]
 fn devicectl_unpaired_devmode_off_no_transport() {
     let mut v: serde_json::Value = serde_json::from_str(SAMPLE).unwrap();
@@ -33,7 +31,6 @@ fn devicectl_unpaired_devmode_off_no_transport() {
     assert!(parse_devicectl("not json").is_err());
 }
 
-// CASE-DEV-2, CASE-DEV-3
 #[test]
 fn adb_states_and_emulators() {
     let out = "* daemon started *\nList of devices attached\nemulator-5554\tdevice\nR58M\tdevice usb:1-1 model:Pixel_9 device:x\n\
@@ -58,7 +55,6 @@ fn cap(ios: &[&str]) -> Capacity {
     Capacity { ios_devices: ios.iter().map(|s| s.to_string()).collect(), ..Capacity::default() }
 }
 
-// CASE-DEV-1, CASE-DEV-3
 #[test]
 fn judge_counts_only_declared_and_usable() {
     use DeviceType::IosDevice as I;
@@ -77,7 +73,6 @@ fn judge_counts_only_declared_and_usable() {
     assert_eq!(v.reject.map(|r| r.0), Some(Reason::Unschedulable), "比清单还多是永远满足不了");
 }
 
-// CASE-DEV-2
 #[test]
 fn judge_scan_error_makes_all_declared_unavailable() {
     use DeviceType::AndroidDevice as A;
@@ -93,7 +88,6 @@ fn real_types_dedup_in_order() {
     assert_eq!(real_types(&req(vec![IosSim, AndroidDevice, IosDevice, AndroidDevice])), vec![AndroidDevice, IosDevice]);
 }
 
-// CASE-HOLD-20
 #[test]
 fn judge_named_device_must_be_declared_and_usable() {
     use crate::devspec::DeviceSpec;

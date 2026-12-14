@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -181,7 +181,7 @@
+         }
+     }
+     for (i, t) in n.devices.iter().enumerate().filter(|(i, t)| !t.is_virtual() && named(*i).is_none()) {
+-        match cap.real_devices(*t).iter().find(|d| free(d, &taken)) {
++        match cap.real_devices(*t).iter().rev().find(|d| free(d, &taken)) {
+             Some(d) => {
+                 taken.insert(d.clone());
+                 picked[i] = Some(d.clone());

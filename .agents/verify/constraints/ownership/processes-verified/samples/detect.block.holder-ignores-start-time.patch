@@ -1,0 +1,13 @@
+expect-output: pid_reused_with_other_start_time
+diff --git a/crates/aq-core/src/ports.rs b/crates/aq-core/src/ports.rs
+--- a/crates/aq-core/src/ports.rs
++++ b/crates/aq-core/src/ports.rs
+@@ -30,7 +30,7 @@
+     fn start_time(&self, pid: i64) -> Option<i64>;
+     /// 进程号和启动时间都对得上才算还在。
+     fn alive(&self, p: ProcId) -> bool {
+-        self.start_time(p.pid) == Some(p.started_at)
++        self.start_time(p.pid).is_some()
+     }
+     /// 进程组是否还有进程：组长在且启动时间对得上，或组长已退出但组里还有进程。
+     fn group_alive(&self, leader: ProcId) -> bool;

@@ -1,0 +1,13 @@
+expect-output: capacity
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -200,7 +200,7 @@
+     if n.mem <= 0 {
+         return;
+     }
+-    let room = if n.small { cap.mem_mb - l.mem_acct_mb } else { mem_room(l, cap, sys) };
++    let room = if n.small { i64::MAX } else { mem_room(l, cap, sys) };
+     if n.mem > room {
+         miss.insert(Kind::Mem);
+     }

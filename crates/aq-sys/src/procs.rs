@@ -139,7 +139,7 @@ pub fn group_members(pgid: i64) -> Vec<i32> {
 }
 
 /// 进程组成员加上它们的所有后代（沿父进程号找）。xcodebuild 的 SWBBuildService 会另开进程组，
-/// 编译进程都在它下面，只看进程组会一核都测不到（CASE-EST-10 实测）。
+/// 编译进程都在它下面，只看进程组会一核都测不到（实测）。
 pub fn tree_members(pgid: i64) -> Vec<i32> {
     let mut seen: std::collections::HashSet<i32> = group_members(pgid).into_iter().collect();
     let mut todo: Vec<i32> = seen.iter().copied().collect();
@@ -215,7 +215,7 @@ impl Procs for RealProcs {
     }
 
     fn group_mem_mb(&self, pgid: i64) -> i64 {
-        // 按进程树合计：xcodebuild 的编译进程在另开进程组的 SWBBuildService 下面（CASE-EST-10）
+        // 按进程树合计：xcodebuild 的编译进程在另开进程组的 SWBBuildService 下面
         let total: u64 = tree_members(pgid).into_iter().map(rss_bytes).sum();
         (total / (1024 * 1024)) as i64
     }

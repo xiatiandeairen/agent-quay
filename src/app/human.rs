@@ -50,7 +50,7 @@ pub(super) fn source(store: &Store, e: &ExecRow) -> (aq_core::estimate::Source, 
     (aq_core::estimate::pick_source(own.max(0) as usize, n.max(0) as usize), fam, n)
 }
 
-/// 给人看的评估来源；借同类时带上同类名和次数，如 `similar commands (xcodebuild build, 14 runs)`（CASE-EST-20）。
+/// 给人看的评估来源；借同类时带上同类名和次数，如 `similar commands (xcodebuild build, 14 runs)`。
 fn source_text(store: &Store, e: &ExecRow) -> String {
     match source(store, e) {
         (s @ aq_core::estimate::Source::Family, fam, n) => format!("{} ({fam}, {n} runs)", s.label()),
@@ -58,7 +58,7 @@ fn source_text(store: &Store, e: &ExecRow) -> String {
     }
 }
 
-/// 在等什么：资源类，加上磁盘缺口（需要人清理）或挡住它的排头（CASE-STATUS-4）。
+/// 在等什么：资源类，加上磁盘缺口（需要人清理）或挡住它的排头。
 fn waiting_why(adm: &aq_core::admit::AdmitResult, id: &str) -> Vec<String> {
     let mut why: Vec<String> = adm.waiting_for.get(id).map(|k| k.iter().map(|x| x.label()).collect()).unwrap_or_default();
     if let Some(g) = adm.disk_full.get(id) {

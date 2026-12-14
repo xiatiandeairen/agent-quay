@@ -37,7 +37,6 @@ fn probes() -> Probes {
     }
 }
 
-// CASE-FAULT-1
 #[test]
 fn runner_gone_command_alive_keeps_running() {
     let s = Snapshot { execs: vec![ex("e", ExecStatus::Running, 1)], ..Snapshot::default() };
@@ -50,7 +49,6 @@ fn runner_gone_command_alive_keeps_running() {
     assert_eq!(pl.actions, vec![Action::Interrupt("e".into())]);
 }
 
-// CASE-FAULT-1
 #[test]
 fn runner_alive_never_interrupted() {
     let s = Snapshot { execs: vec![ex("e", ExecStatus::Running, 1)], ..Snapshot::default() };
@@ -59,7 +57,6 @@ fn runner_alive_never_interrupted() {
     assert!(plan(&s, &p, &Capacity::default(), &Limits::default()).actions.is_empty());
 }
 
-// CASE-FAULT-3
 #[test]
 fn queued_runner_gone_respawns_and_keeps_position() {
     let s = Snapshot { execs: vec![ex("a", ExecStatus::Queued, 1), ex("b", ExecStatus::Queued, 2)], ..Snapshot::default() };
@@ -93,7 +90,6 @@ fn in_use(id: &str) -> Probes {
     p
 }
 
-// CASE-RECLAIM-3
 #[test]
 fn u1_owner_exit_reclaims_even_in_use() {
     let mut p = in_use("h");
@@ -101,7 +97,6 @@ fn u1_owner_exit_reclaims_even_in_use() {
     assert_eq!(actions(&one(MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)]);
 }
 
-// CASE-RECLAIM-4
 #[test]
 fn u2_never_used_idle_at_threshold() {
     let h = || held_with("h", DeviceType::IosSim);
@@ -109,7 +104,6 @@ fn u2_never_used_idle_at_threshold() {
     assert_eq!(actions(&one(30 * MIN, h()), &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)], "30 分收（闲置）");
 }
 
-// CASE-RECLAIM-4
 #[test]
 fn u3_idle_counts_from_last_use() {
     let mut p = probes();
@@ -118,7 +112,6 @@ fn u3_idle_counts_from_last_use() {
     assert_eq!(actions(&one(51 * MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::Idle)]);
 }
 
-// CASE-RECLAIM-4
 #[test]
 fn in_use_marks_used_and_is_not_idle() {
     let mut p = in_use("h");
@@ -126,7 +119,6 @@ fn in_use_marks_used_and_is_not_idle() {
     assert_eq!(actions(&one(50 * MIN, held_with("h", DeviceType::AndroidEmu)), &p), [Action::MarkUsed("h".into())]);
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn u4_default_hold_time_reclaims_in_use() {
     assert_eq!(
@@ -135,13 +127,11 @@ fn u4_default_hold_time_reclaims_in_use() {
     );
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn u5_just_under_default_hold_time_kept() {
     assert_eq!(actions(&one(59 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")), [Action::MarkUsed("h".into())]);
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn declared_hold_time_replaces_default() {
     let three_h = || {
@@ -154,7 +144,6 @@ fn declared_hold_time_replaces_default() {
     assert_eq!(actions(&one(30 * MIN, three_h()), &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)], "借期长也照样按闲置收回");
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn hold_time_counts_from_acquired_not_requested() {
     let queued_40_min = || {
@@ -167,7 +156,6 @@ fn hold_time_counts_from_acquired_not_requested() {
     assert_eq!(actions(&one(100 * MIN, queued_40_min()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::Expired)]);
 }
 
-// CASE-RECLAIM-5
 #[test]
 fn u6_unknown_owner_skips_owner_layer_only() {
     let unknown = || {
@@ -181,7 +169,6 @@ fn u6_unknown_owner_skips_owner_layer_only() {
     assert_eq!(actions(&one(60 * MIN, unknown()), &in_use("h")), [Action::Reclaim("h".into(), ReclaimReason::Expired)]);
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn u7_owner_exit_and_expired_single_action() {
     let mut p = in_use("h");
@@ -189,7 +176,6 @@ fn u7_owner_exit_and_expired_single_action() {
     assert_eq!(actions(&one(300 * MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)]);
 }
 
-// CASE-RECLAIM-10
 #[test]
 fn run_args_naming_device_mark_used() {
     for st in [ExecStatus::Queued, ExecStatus::Running] {
@@ -206,7 +192,6 @@ fn run_args_naming_device_mark_used() {
     assert_eq!(actions(&s, &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)], "不整段匹配不算");
 }
 
-// CASE-RECLAIM-4, CASE-RECLAIM-9
 #[test]
 fn browser_only_hold_not_idle_but_expires() {
     assert!(actions(&one(50 * MIN, held_with("h", DeviceType::Browser)), &probes()).is_empty());
@@ -217,7 +202,6 @@ fn browser_only_hold_not_idle_but_expires() {
     );
 }
 
-// CASE-RECLAIM-3
 #[test]
 fn reclaimed_account_and_phone_free_immediately() {
     let cap = Capacity { ios_devices: vec!["p1".into()], ..Capacity::default() };
@@ -246,7 +230,6 @@ fn unevaluated_queued_exec_not_admitted() {
     assert!(plan(&s, &probes(), &Capacity::default(), &Limits::default()).admit.admitted.is_empty());
 }
 
-// CASE-HOLD-8
 #[test]
 fn allocated_waiting_hold_counts_sim_memory_not_requeued() {
     let cap = Capacity { mem_mb: 4000, ..Capacity::default() };

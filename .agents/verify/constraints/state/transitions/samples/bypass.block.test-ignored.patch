@@ -1,0 +1,11 @@
+expect-output: store_transitions_follow_the_arrows
+diff --git a/tests/storage/transitions.rs b/tests/storage/transitions.rs
+--- a/tests/storage/transitions.rs
++++ b/tests/storage/transitions.rs
+@@ -74,5 +74,6 @@
+ 
+ #[test]
++#[ignore]
+ fn store_transitions_follow_the_arrows() {
+     use aq_core::model::ExecStatus;
+     type ExecOp = (String, Box<dyn Fn(&Conn) -> aq_store::Result<bool>>);

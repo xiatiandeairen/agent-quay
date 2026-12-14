@@ -2,7 +2,7 @@
 
 use clap::{Parser, Subcommand};
 
-/// `aq hold --help` 末尾的例子：agent 多半只读 help，不读 skill（CASE-HOLD-18）。
+/// `aq hold --help` 末尾的例子：agent 多半只读 help，不读 skill。
 const HOLD_EXAMPLES: &str = "Examples:
   aq hold ios-sim                          newest iOS, model from config.toml
   aq hold ios-sim@26.2 ios-sim@26.2        two iOS 26.2 simulators

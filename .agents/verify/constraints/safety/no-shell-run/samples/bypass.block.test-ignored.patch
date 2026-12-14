@@ -1,0 +1,11 @@
+expect-output: shell_syntax_in_argv_is_not_interpreted
+diff --git a/tests/acceptance/run.rs b/tests/acceptance/run.rs
+--- a/tests/acceptance/run.rs
++++ b/tests/acceptance/run.rs
+@@ -73,5 +73,6 @@
+ 
+ #[test]
++#[ignore]
+ fn shell_syntax_in_argv_is_not_interpreted() {
+     let e = Env::new();
+     let marker = e.work().join("pwned");

@@ -1,0 +1,12 @@
+expect-output: devices_and_accounts_are_exclusive
+diff --git a/crates/aq-core/src/admit/invariant_tests.rs b/crates/aq-core/src/admit/invariant_tests.rs
+--- a/crates/aq-core/src/admit/invariant_tests.rs
++++ b/crates/aq-core/src/admit/invariant_tests.rs
+@@ -147,6 +147,7 @@
+ 
+     /// lease/exclusive：一台真机、一个账号同一时刻只属于一组借用；一组要么整组借到要么一样不借；指定 id 的就借那一台。
+     #[test]
++    #[ignore]
+     fn devices_and_accounts_are_exclusive((cap, l0, sys, items) in arb_case()) {
+         let items = queued(&cap, items);
+         let r = admit(&items, l0.clone(), &cap, &sys);

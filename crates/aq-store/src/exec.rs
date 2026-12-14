@@ -121,7 +121,7 @@ pub fn set_estimate(c: &Connection, id: &str, r: &Resources, est_s: Option<i64>,
     changed(n, id, "set_estimate")
 }
 
-/// 放行：同一事务内改为 running 并写入 started_at、pgid、pgid_started_at（CASE-STORE-1）。
+/// 放行：同一事务内改为 running 并写入 started_at、pgid、pgid_started_at。
 pub fn mark_running(c: &Connection, id: &str, now: i64, pgid: i64, pgid_started_at: i64) -> Result<bool> {
     let n = c.execute(
         "UPDATE executions SET status = 'running', started_at = ?2, pgid = ?3, pgid_started_at = ?4 WHERE id = ?1 AND status = 'queued' AND cancel_requested = 0",
@@ -130,7 +130,7 @@ pub fn mark_running(c: &Connection, id: &str, now: i64, pgid: i64, pgid_started_
     changed(n, id, "mark_running")
 }
 
-/// 运行中纠正：按轻任务放行、实测已达重任务线的执行改记为重任务。只升不降（CASE-EST-10、CASE-EST-10）。
+/// 运行中纠正：按轻任务放行、实测已达重任务线的执行改记为重任务。只升不降。
 pub fn mark_heavy(c: &Connection, id: &str) -> Result<bool> {
     let n = c.execute("UPDATE executions SET heavy = 1 WHERE id = ?1 AND status = 'running' AND heavy = 0", params![id])?;
     changed(n, id, "mark_heavy")
@@ -145,8 +145,12 @@ pub struct Finish {
     pub content_changed: bool,
 }
 
-/// 结束：一条 UPDATE 写完所有终态字段（CASE-STORE-1、CASE-STORE-1）。
+/// 结束：一条 UPDATE 写完所有终态字段。只收 running 能走到的终态，其余是调用方的错，报错不写。
 pub fn finish(c: &Connection, id: &str, f: &Finish) -> Result<bool> {
+    use ExecStatus::{Cancelled, Failed, Interrupted, Ok as Done, Timeout};
+    if !matches!(f.status, Done | Failed | Timeout | Interrupted | Cancelled) {
+        return Err(StoreError::Sql(format!("finish {id}: running cannot end as {}", f.status)));
+    }
     let n = c.execute(
         "UPDATE executions SET status = ?2, finished_at = ?3, exit_code = ?4, peak_mem_mb = ?5, cpu_avg_cores = ?6, content_changed = ?7 \
          WHERE id = ?1 AND status = 'running'",
@@ -171,7 +175,7 @@ pub fn reject_exec(c: &Connection, id: &str, now: i64) -> Result<bool> {
     end_from(c, id, "queued", ExecStatus::Rejected, now)
 }
 
-/// runner 已不在时由 aq cancel 自己终止进程组后写入（CASE-CANCEL-10）。
+/// runner 已不在时由 aq cancel 自己终止进程组后写入。
 pub fn cancel_running(c: &Connection, id: &str, now: i64) -> Result<bool> {
     end_from(c, id, "running", ExecStatus::Cancelled, now)
 }
@@ -197,7 +201,7 @@ fn sample(r: &Row<'_>) -> rusqlite::Result<Sample> {
     })
 }
 
-/// 同类命令最近 20 次终态实测，最新在前（只取终态，CASE-EST-5）。
+/// 同类命令最近 20 次终态实测，最新在前（只取终态）。
 pub fn history(c: &Connection, profile_key: &str) -> Result<Vec<Sample>> {
     let mut q = c.prepare_cached(
         "SELECT peak_mem_mb, started_at, finished_at, status, cpu_avg_cores FROM executions \
@@ -208,7 +212,7 @@ pub fn history(c: &Connection, profile_key: &str) -> Result<Vec<Sample>> {
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// 同类命令（`family` 列，全机共用）最近 20 次终态实测，最新在前；归不了类（'?'）的没有同类（CASE-EST-20）。
+/// 同类命令（`family` 列，全机共用）最近 20 次终态实测，最新在前；归不了类（'?'）的没有同类。
 pub fn family_history(c: &Connection, family: &str) -> Result<Vec<Sample>> {
     if family == aq_core::signature::NO_FAMILY {
         return Ok(vec![]);

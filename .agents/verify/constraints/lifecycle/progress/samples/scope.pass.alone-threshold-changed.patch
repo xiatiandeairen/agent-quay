@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/capacity.rs b/crates/aq-core/src/capacity.rs
+--- a/crates/aq-core/src/capacity.rs
++++ b/crates/aq-core/src/capacity.rs
+@@ -99,7 +99,7 @@
+             default_hold_ms: 3600 * 1000,
+             timeout_min_s: 1800,
+             timeout_max_s: 7200,
+-            alone_after_ms: 10 * 60 * 1000,
++            alone_after_ms: 15 * 60 * 1000,
+         }
+     }
+ }

@@ -1,0 +1,11 @@
+diff --git a/src/app/release.rs b/src/app/release.rs
+--- a/src/app/release.rs
++++ b/src/app/release.rs
+@@ -99,3 +99,7 @@
+         }
+     }
+ }
++
++fn stop_again(pgid: i64) {
++    killpg(pgid, SIGKILL);
++}

@@ -1,0 +1,14 @@
+rule: "执行和借用的状态只沿定义的箭头变：执行 queued→running/cancelled/rejected，running→ok/failed/timeout/interrupted/cancelled；借用 waiting→held/rejected/released，held→released/reclaimed；终态不再变。aq-store 里每个写状态的函数，给任何起始状态、任何参数都走不出这些箭头；写状态的 SQL 只出现在 aq-store 的 exec.rs、hold.rs，且每一条都列在 allow.txt"
+why: "状态是 agent 判断下一步的唯一依据（退出码按状态给），也是收回、重跑的依据：running 被写回 queued 会让命令再跑一遍，held 被写回 waiting 会让设备被再分配一次。只靠调用方「不传错值」守不住，存储函数本身要拒绝（用户 2026-12 定：用测试守，不加数据库触发器）"
+type: integration
+command: sh .agents/verify/constraints/state/transitions/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动没碰 crates/aq-store/、src/、tests/storage/
+update_when: 有意新增状态或箭头（同步改测试里的箭头表和数据库 CHECK）
+gaps:
+  - 绕过 aq-store 直接拿连接执行动态拼出来的 SQL（字面量里看不出 UPDATE … status）：lint 拦不住，靠审视
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防
+  - "箭头表按「起点→终点」比，不区分是哪个函数走的：某个函数沿合法箭头走但多做了别的写入（如删设备行）看不出"
+  - "测试只试 tests/storage/transitions.rs 里手列的函数：新函数若复用已放行的 SQL（调 end_from、复制 end_hold 的 format! 字面量）走非法箭头，lint 和测试都放行（样例 edge.gap.new-fn-reuses-end-from）；只有写出新 SQL 时 lint 才拦。靠审视"
+  - "SQL 不写在 .rs 字面量里（include_str! 引入 .sql 文件）：不扫"
+  - "测试豁免按文件名认（tests.rs、*_tests.rs）：生产代码用这种文件名会被跳过"

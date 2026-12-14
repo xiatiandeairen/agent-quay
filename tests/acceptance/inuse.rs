@@ -18,7 +18,6 @@ fn reason_logged(e: &Env, id: &str, reason: &str) -> bool {
     e.aq_log().lines().any(|l| l.contains(id) && l.contains("\"to\":\"reclaimed\"") && l.contains(reason))
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn hold_time_reclaims_device_in_use() {
     let e = Env::new();
@@ -34,7 +33,6 @@ fn hold_time_reclaims_device_in_use() {
     assert!(until(10, || e.sims().is_empty()));
 }
 
-// CASE-RECLAIM-9
 #[test]
 fn declared_hold_time_reclaims_at_its_own_time() {
     let e = Env::new();
@@ -48,7 +46,6 @@ fn declared_hold_time_reclaims_at_its_own_time() {
     assert!(until(10, || e.sims().is_empty()), "一组两台一起收回删掉：{:?}", e.sims());
 }
 
-// CASE-RECLAIM-14
 #[test]
 fn bad_hold_time_rejected_nothing_held() {
     let e = Env::new();
@@ -59,7 +56,6 @@ fn bad_hold_time_rejected_nothing_held() {
     assert!(e.sims().is_empty(), "写错时什么都不借出");
 }
 
-// CASE-RECLAIM-10
 #[test]
 fn run_naming_device_keeps_hold() {
     let e = Env::new();
@@ -75,7 +71,6 @@ fn run_naming_device_keeps_hold() {
     assert!(reason_logged(&e, &h.id(), "idle past the limit"));
 }
 
-// CASE-RECLAIM-12
 #[test]
 fn android_serial_in_process_args_counts_as_use() {
     let e = Env::new();
@@ -94,7 +89,7 @@ fn android_serial_in_process_args_counts_as_use() {
     assert!(until(10, || e.emus().is_empty()));
 }
 
-// 表外：P1 一次进程探测（列全部进程、标 aq 后代、判定一台设备）的耗时，只记录不断言；`-- --nocapture` 看输出
+// P1 一次进程探测（列全部进程、标 aq 后代、判定一台设备）的耗时，只记录不断言；`-- --nocapture` 看输出
 #[test]
 fn probe_cost_is_recorded() {
     let mut best = Duration::MAX;

@@ -200,7 +200,7 @@ fn examples<'a>(profiles: &'a [Profile], k: &str) -> Vec<&'a str> {
     ids.into_iter().take(3).collect()
 }
 
-/// 按写的版本、机型挑镜像和机型配置，不写的取配置 AVD 的；内存总是沿用配置 AVD（CASE-HOLD-19、CASE-HOLD-14、CASE-HOLD-16）。
+/// 按写的版本、机型挑镜像和机型配置，不写的取配置 AVD 的；内存总是沿用配置 AVD。
 /// profiles 只在写了机型时需要。错误文字给调用方看。
 pub fn plan(
     spec: &aq_core::devspec::DeviceSpec,

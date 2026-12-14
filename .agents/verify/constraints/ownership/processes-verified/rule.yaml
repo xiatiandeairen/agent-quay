@@ -1,0 +1,11 @@
+rule: "aq 只结束自己起的进程：runner 不在时，aq cancel 要先核对进程组组长的进程号和启动时间都对得上才发信号；对不上（进程号已被别的程序复用）就不发；借用者是否退出同样按进程号加启动时间判断"
+why: "AGENTS.md 职责范围「别的程序占用的资源：不清理、不结束别人的进程」。进程号会复用，只按进程号发 SIGKILL 会杀掉用户或别的 agent 的进程"
+type: integration
+command: sh .agents/verify/constraints/ownership/processes-verified/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 改用 pidfd 之类不会复用的进程句柄，不再需要核对启动时间
+gaps:
+  - "release.rs 发信号前自己的组长核对：aq cancel 先跑 check_in，启动时间对不上的已被标成 interrupted，这层核对只在 check_in 与发信号之间进程号恰好被复用时起作用，测试造不出这个竞态（样例 edge.gap.cancel-skips-own-check）"
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防
+  - "cancel_with_runner_gone_never_signals_a_reused_group 只断言命令进程还活着：cancel 中途报错退出也算过"

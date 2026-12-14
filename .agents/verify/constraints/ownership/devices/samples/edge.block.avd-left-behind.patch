@@ -1,0 +1,13 @@
+expect-output: AVD
+diff --git a/src/app/foreign.rs b/src/app/foreign.rs
+--- a/src/app/foreign.rs
++++ b/src/app/foreign.rs
+@@ -64,7 +64,7 @@
+         return;
+     }
+     let emu = Path::new(&o.emu_dir);
+-    let _ = aq_sys::avd::remove(&emu.join("avd"), &o.name);
++    let _ = (&emu, &o.name);
+     if let Some(port) = o.device.strip_prefix("emulator-") {
+         let _ = std::fs::remove_file(emu.join(format!("{port}.name")));
+     }

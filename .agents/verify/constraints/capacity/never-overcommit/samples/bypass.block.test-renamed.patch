@@ -1,0 +1,13 @@
+expect-output: admission_never_overcommits
+diff --git a/crates/aq-core/src/admit/invariant_tests.rs b/crates/aq-core/src/admit/invariant_tests.rs
+--- a/crates/aq-core/src/admit/invariant_tests.rs
++++ b/crates/aq-core/src/admit/invariant_tests.rs
+@@ -106,7 +106,7 @@
+ 
+     /// capacity/never-overcommit：放行那一刻，账面内存、重任务名额、磁盘底线、冷启动、模拟器台数都不超。
+     #[test]
+-    fn admission_never_overcommits((cap, l0, sys, items) in arb_case()) {
++    fn admission_never_overcommits_v2((cap, l0, sys, items) in arb_case()) {
+         let items = queued(&cap, items);
+         let r = admit(&items, l0.clone(), &cap, &sys);
+         let (mut mem, mut heavy, mut sims) = (l0.mem_acct_mb, l0.heavy, l0.sims);

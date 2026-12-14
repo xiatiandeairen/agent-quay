@@ -1,0 +1,10 @@
+rule: "给进程或进程组发信号的调用（killpg、kill，以及起 kill、pkill、killall 外部程序）只出现在允许清单里的文件：aq-sys 的封装（spawn.rs、cmd.rs 里只对自己刚起的子进程）、runner 终止自己子进程的 monitor.rs、核对过组长启动时间才终止的 release.rs"
+why: "AGENTS.md 职责范围「不结束别人的进程」。发信号的地方越少，越容易逐处核对「只对自己起的进程」；新加一处发信号的代码必须有人看过它怎么确认归属，再加进清单"
+type: lint
+command: sh .agents/verify/constraints/ownership/processes-signal-sites/check.sh
+skip_when: 这次改动没碰 src/、crates/
+update_when: 允许清单里的文件改名、拆分，或发信号的封装换了名字
+gaps:
+  - 允许清单里的文件内部新加的发信号调用：靠 ownership/processes-verified 的行为测试兜
+  - 通过函数指针、别名（`use libc::killpg as stop;`）调用：ast-grep 不做名字解析，拦不住
+  - "release.rs 发信号前自己的组长核对（release.rs 的 wait_cancelled）：本条只管发信号的位置，ownership/processes-verified 也测不到这层（见它的 gaps），这一层目前只靠审视"

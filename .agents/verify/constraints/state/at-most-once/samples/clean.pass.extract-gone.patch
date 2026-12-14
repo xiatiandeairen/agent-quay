@@ -1,0 +1,13 @@
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -61,7 +61,8 @@
+ 
+ fn recover_execs(s: &Snapshot, p: &Probes, out: &mut Vec<Action>) {
+     for e in &s.execs {
+-        if !gone(p, &e.id) {
++        let runner_gone = gone(p, &e.id);
++        if !runner_gone {
+             continue;
+         }
+         match e.status {

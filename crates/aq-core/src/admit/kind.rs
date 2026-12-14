@@ -7,16 +7,16 @@ use crate::model::DeviceType;
 pub enum Kind {
     Heavy,
     Mem,
-    /// 系统报内存压力（warn、critical）或正在往交换区换出：要内存的一律不放行（CASE-QUEUE-5）。
+    /// 系统报内存压力（warn、critical）或正在往交换区换出：要内存的一律不放行。
     MemPressure,
-    /// 同一时间只冷启动一台 iOS 模拟器或 Android 实例（CASE-QUEUE-6）。
+    /// 同一时间只冷启动一台 iOS 模拟器或 Android 实例。
     ColdStart,
-    /// iOS 模拟器加 Android 实例已到台数上限（CASE-HOLD-12）。
+    /// iOS 模拟器加 Android 实例已到台数上限。
     SimSlots,
-    /// 剩余空间低于底线：只有人删文件才行，不预留给排头（CASE-QUEUE-8）。只挡重任务和新建模拟器。
+    /// 剩余空间低于底线：只有人删文件才行，不预留给排头。只挡重任务和新建模拟器。
     DiskFull,
     Device(DeviceType),
-    /// 指定了 id 的那台真机被借着（CASE-HOLD-20）。只占这一台，别人借同类型的其他真机不受影响。
+    /// 指定了 id 的那台真机被借着。只占这一台，别人借同类型的其他真机不受影响。
     DeviceId(String),
     Account(String),
 }
@@ -37,7 +37,7 @@ impl Kind {
         }
     }
 
-    /// 对外 JSON 的 `waiting_for` 取值（CASE-QUEUE-5、CASE-QUEUE-6）。
+    /// 对外 JSON 的 `waiting_for` 取值。
     pub fn code(&self) -> String {
         match self {
             Kind::Heavy => "heavy".into(),

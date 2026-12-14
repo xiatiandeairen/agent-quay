@@ -9,7 +9,6 @@ fn p(pid: i64, ppid: i64, exe: &str, argv: &[&str]) -> ProcInfo {
 
 const XCB: &str = "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild";
 
-// CASE-RECLAIM-11
 #[test]
 fn c1_xcodebuild_destination_counts() {
     let x = p(10, 1, XCB, &["xcodebuild", "test", "-destination", &format!("platform=iOS Simulator,id={UDID}")]);
@@ -18,7 +17,6 @@ fn c1_xcodebuild_destination_counts() {
     assert!(uses_device(&lower, UDID), "不分大小写");
 }
 
-// CASE-RECLAIM-11
 #[test]
 fn c2_agent_device_runner_counts() {
     // 本机 2026-11-19 实测的 agent-device iOS runner 参数（节选）
@@ -44,7 +42,6 @@ fn c2_agent_device_runner_counts() {
     assert!(uses_device(&r, UDID));
 }
 
-// CASE-RECLAIM-11
 #[test]
 fn c3_process_inside_simulator_does_not_count() {
     let app =
@@ -55,7 +52,6 @@ fn c3_process_inside_simulator_does_not_count() {
     assert!(!uses_device(&p(22001, 1, launchd, &["launchd_sim", &plist]), UDID), "launchd_sim：UDID 只在 Devices 路径里");
 }
 
-// CASE-RECLAIM-11
 #[test]
 fn c4_aq_and_its_descendants_do_not_count() {
     let known: HashSet<String> = ["hd_mine".to_string()].into();
@@ -78,7 +74,6 @@ fn c4_aq_and_its_descendants_do_not_count() {
     assert!(devices_in_use(&procs, [UDID]).is_empty(), "aq 自己、本账本 runner 起的 simctl 和 Chrome 都不算");
 }
 
-// CASE-RECLAIM-12
 #[test]
 fn c5_adb_with_serial_counts() {
     let adb =
@@ -86,7 +81,6 @@ fn c5_adb_with_serial_counts() {
     assert!(uses_device(&adb, "emulator-5600"));
 }
 
-// CASE-RECLAIM-12
 #[test]
 fn c6_emulator_body_does_not_count() {
     let qemu = p(
@@ -99,7 +93,6 @@ fn c6_emulator_body_does_not_count() {
     assert!(!uses_device(&qemu, "emulator-5600") && !uses_device(&emu, "emulator-5600"));
 }
 
-// CASE-RECLAIM-12
 #[test]
 fn c7_serial_must_match_whole_token() {
     for arg in ["emulator-56001", "emulator-560", "xemulator-5600", "emulator-5600_2"] {
@@ -110,7 +103,6 @@ fn c7_serial_must_match_whole_token() {
     }
 }
 
-// CASE-RECLAIM-11
 #[test]
 fn c8_other_udid_does_not_count() {
     let x = p(10, 1, XCB, &["xcodebuild", "-destination", &format!("id={OTHER}")]);

@@ -1,0 +1,9 @@
+rule: "放行借用时（aq-core 的 admit）：一台真机、一个账号同一时刻只属于一组借用；一组借用要么整组借到、要么一样不借；借到的真机都是配置里登记过的；指定了 id 的真机借到的就是那一台"
+why: "已删的 docs/design.md §1.4 不变量 2（「一台设备、一个测试账号同一时刻只属于一组借用」）。两组 agent 同时装包、登录同一台真机或同一个账号，测试结果互相污染，还查不出是谁干的；只借到一半的组占着设备却用不了。指定 id 来自 ddcbedc（aq hold ios-device:<id>）"
+type: unit
+command: sh .agents/verify/constraints/lease/exclusive/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动没碰 crates/aq-core/src/（只改 aq-core 之外的测试不算碰）
+update_when: 借用改成允许共享（例如同一账号多组同时借）或不再整组分配
+gaps:
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

@@ -9,7 +9,6 @@ fn emu_calls(e: &Env) -> String {
     std::fs::read_to_string(e.path("emu/calls.log")).unwrap_or_default()
 }
 
-// CASE-HOLD-2
 #[test]
 fn android_emu_new_avd_readonly_instance_on_aq_port() {
     let e = Env::new();
@@ -30,7 +29,6 @@ fn android_emu_new_avd_readonly_instance_on_aq_port() {
     assert!(e.state().join(format!("holds/{}.used", r.id())).exists());
 }
 
-// CASE-HOLD-2
 #[test]
 fn two_groups_get_distinct_ports() {
     let e = Env::new();
@@ -47,7 +45,6 @@ fn two_groups_get_distinct_ports() {
     assert_eq!(e.aq_avds(), want, "两组各有自己的 AVD");
 }
 
-// CASE-RECLAIM-1
 #[test]
 fn release_kills_instance_and_frees_memory() {
     let e = Env::new();
@@ -59,7 +56,6 @@ fn release_kills_instance_and_frees_memory() {
     assert!(!e.state().join("emu/5600.name").exists());
 }
 
-// CASE-HOLD-7
 #[test]
 fn boot_failure_rolls_back_group() {
     let e = Env::new();
@@ -71,7 +67,6 @@ fn boot_failure_rolls_back_group() {
     assert_eq!(e.aq(&["hold", "android-device", "--account", "a"]).status(), "held", "真机和账号立刻可借");
 }
 
-// CASE-RECLAIM-4
 #[test]
 fn idle_reclaim_kills_instance() {
     let e = Env::new();
@@ -83,7 +78,6 @@ fn idle_reclaim_kills_instance() {
     assert!(until(10, || e.emus().is_empty()));
 }
 
-// CASE-FAULT-5
 #[test]
 fn kill_runner_mid_boot_no_residue() {
     let e = Env::new();
@@ -104,7 +98,6 @@ fn kill_runner_mid_boot_no_residue() {
     );
 }
 
-// CASE-FAULT-2
 #[test]
 fn reconcile_kills_only_aq_orphans_never_user_emulator() {
     let e = Env::new();
@@ -118,7 +111,6 @@ fn reconcile_kills_only_aq_orphans_never_user_emulator() {
     assert!(!adb.contains("emulator-5554 emu kill"), "用户自己的模拟器不受影响");
 }
 
-// CASE-HOLD-5
 #[test]
 fn android_device_exclusive() {
     let e = Env::new();
@@ -132,7 +124,6 @@ fn android_device_exclusive() {
     assert_eq!(e.aq(&["status", &b.id(), "--wait", "10"]).status(), "held");
 }
 
-// CASE-HOLD-4
 #[test]
 fn mixed_ios_and_android_group() {
     let e = Env::new();

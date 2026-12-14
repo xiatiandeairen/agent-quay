@@ -30,8 +30,8 @@ pub fn release(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)
     Ok((view::hold_json(&h, &[], None), 0))
 }
 
-/// 撤销：排队中的直接 cancelled；运行中的写入撤销请求后最多等「宽限期 + 5 秒」，等到终态再返回（CASE-CANCEL-2、5、6）。
-/// runner 已不在、命令还在跑时没人处理撤销请求，由 cancel 自己终止进程组（CASE-CANCEL-10）。
+/// 撤销：排队中的直接 cancelled；运行中的写入撤销请求后最多等「宽限期 + 5 秒」，等到终态再返回（5、6）。
+/// runner 已不在、命令还在跑时没人处理撤销请求，由 cancel 自己终止进程组。
 pub fn cancel(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)> {
     let e = store.tx(|c| {
         check::check_in(ctx, c, None)?;
@@ -50,7 +50,7 @@ pub fn cancel(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)>
     })?;
     let e = if e.status == ExecStatus::Running { wait_cancelled(ctx, store, &e)? } else { e };
     let mut v = view::exec_json(ctx, &e, None);
-    // 已停完（或本来就结束了）即 0；进程还没停，调用方要接着等，与 running 同为 2（CASE-CANCEL-6）
+    // 已停完（或本来就结束了）即 0；进程还没停，调用方要接着等，与 running 同为 2
     let code = if e.status == ExecStatus::Running {
         v["cancel_requested"] = serde_json::json!(true);
         exit::PENDING

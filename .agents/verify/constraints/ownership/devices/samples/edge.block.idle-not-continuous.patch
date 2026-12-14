@@ -1,0 +1,13 @@
+expect-output: only_after_continuous_idle
+diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
+--- a/crates/aq-core/src/devname.rs
++++ b/crates/aq-core/src/devname.rs
+@@ -65,7 +65,7 @@
+     match (in_use, idle_since) {
+         (true, _) => ForeignStep::InUse,
+         (false, None) => ForeignStep::StartIdle,
+-        (false, Some(t)) if now_ms - t >= idle_ms => ForeignStep::Delete,
++        (false, Some(_)) => ForeignStep::Delete,
+         (false, Some(_)) => ForeignStep::Wait,
+     }
+ }

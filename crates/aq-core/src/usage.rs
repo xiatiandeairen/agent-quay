@@ -61,7 +61,7 @@ fn device_own(p: &ProcInfo, id: &str) -> bool {
     b == "emulator" || b.starts_with("emulator64") || b.starts_with("qemu-system")
 }
 
-/// 这个进程算不算在用设备 `id`（CASE-RECLAIM-11、CASE-RECLAIM-12）。
+/// 这个进程算不算在用设备 `id`。
 pub fn uses_device(p: &ProcInfo, id: &str) -> bool {
     !p.aq_descendant && !device_own(p, id) && argv_mentions(&p.argv, id)
 }

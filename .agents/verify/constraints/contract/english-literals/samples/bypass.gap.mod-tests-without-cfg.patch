@@ -1,0 +1,13 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,9 @@
+     }
+     Ok(())
+ }
++
++mod tests {
++    pub fn note() -> &'static str {
++        "设备已收回"
++    }
++}

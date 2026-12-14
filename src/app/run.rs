@@ -18,7 +18,7 @@ pub struct RunArgs {
     pub argv: Vec<String>,
 }
 
-/// 任务里面又调用 aq run：直接执行、不排队，资源算在外层头上（CASE-RUN-8）。
+/// 任务里面又调用 aq run：直接执行、不排队，资源算在外层头上。
 pub fn nested(argv: &[String]) -> i32 {
     let Some((prog, args)) = argv.split_first() else { return 3 };
     let err = std::process::Command::new(prog).args(args).exec();

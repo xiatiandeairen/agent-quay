@@ -1,0 +1,13 @@
+diff --git a/crates/aq-store/src/exec.rs b/crates/aq-store/src/exec.rs
+--- a/crates/aq-store/src/exec.rs
++++ b/crates/aq-store/src/exec.rs
+@@ -147,8 +147,7 @@
+ 
+ /// 结束：一条 UPDATE 写完所有终态字段。只收 running 能走到的终态，其余是调用方的错，报错不写。
+ pub fn finish(c: &Connection, id: &str, f: &Finish) -> Result<bool> {
+-    use ExecStatus::{Cancelled, Failed, Interrupted, Ok as Done, Timeout};
+-    if !matches!(f.status, Done | Failed | Timeout | Interrupted | Cancelled) {
++    if !f.status.is_terminal() || f.status == ExecStatus::Rejected {
+         return Err(StoreError::Sql(format!("finish {id}: running cannot end as {}", f.status)));
+     }
+     let n = c.execute(

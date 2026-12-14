@@ -32,7 +32,6 @@ fn set(v: &[Option<String>]) -> Vec<bool> {
     v.iter().map(Option::is_some).collect()
 }
 
-// CASE-STORE-1
 #[test]
 fn exec_fields_per_step() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -61,7 +60,6 @@ fn exec_fields_per_step() {
     assert_eq!(v, [true; 5], "结束");
 }
 
-// CASE-STORE-1
 #[test]
 fn timeout_and_cancel_fields() {
     let e = Env::new();
@@ -70,7 +68,7 @@ fn timeout_and_cancel_fields() {
     assert_eq!(t.status(), "timeout");
     assert_eq!(set(&row(&e, &format!("SELECT finished_at, exit_code FROM executions WHERE id='{}'", t.id()))), [true, false]);
     let e = Env::new();
-    // runner 的宽限期 20 秒、cancel 只等 1 + 5 秒：cancel 返回时还处在「已请求撤销、进程组未结束」这一步（CASE-CANCEL-6）
+    // runner 的宽限期 20 秒、cancel 只等 1 + 5 秒：cancel 返回时还处在「已请求撤销、进程组未结束」这一步
     let mut c = e.command(&["run", "--wait", "0", "--", "sh", "-c", "trap '' TERM; sleep 30"]);
     let r = parse(c.env("AQ_T_KILL_GRACE_MS", "20000").stdin(std::process::Stdio::null()).output().unwrap());
     assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));
@@ -84,7 +82,6 @@ fn timeout_and_cancel_fields() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "cancelled", "进程组结束后改为 cancelled");
 }
 
-// CASE-STORE-1
 #[test]
 fn hold_fields_per_step() {
     let e = Env::new();
@@ -105,7 +102,6 @@ fn hold_fields_per_step() {
     assert_eq!(e.q_i64("SELECT acquired_at IS NOT NULL FROM holds"), 1);
 }
 
-// CASE-STORE-1, CASE-RECLAIM-1
 #[test]
 fn end_fields() {
     let e = Env::new();
@@ -125,7 +121,6 @@ fn end_fields() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_accounts"), 0);
 }
 
-// CASE-RECLAIM-7
 #[test]
 fn release_racing_reclaim_single_end() {
     let e = Env::new();
@@ -144,7 +139,6 @@ fn release_racing_reclaim_single_end() {
     assert_eq!(ends, 1, "终态唯一");
 }
 
-// CASE-STORE-5
 #[test]
 fn log_total_over_cap_deletes_oldest_finished() {
     let e = Env::new();
@@ -155,7 +149,6 @@ fn log_total_over_cap_deletes_oldest_finished() {
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 4, "执行记录保留");
 }
 
-// CASE-STORE-7
 #[test]
 fn finished_run_sweeps_stale_locks() {
     let e = Env::new();

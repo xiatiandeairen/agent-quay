@@ -1,0 +1,9 @@
+rule: "非测试代码里起子进程不经 shell：不用字面量 sh、bash、zsh（含 /bin/、/usr/bin/ 路径）当程序名，不给子进程传 \"-c\" 及 \"-lc\"、\"-ec\" 这类合并写法"
+why: "aq 调 simctl、adb、emulator、agent-browser 时会把设备名、会话名、路径放进参数；经 shell 拼接，这些值里的特殊字符就会被执行（OWASP 命令注入）。行为测试只覆盖 aq run，这条守住其余起进程的地方"
+type: lint
+command: sh .agents/verify/constraints/safety/no-shell-spawn/check.sh
+skip_when: 这次改动没碰 src/、crates/
+gaps:
+  - 程序名来自变量（Command::new(shell)、从配置读的程序）：拦不住；aq run 的路径由 safety/no-shell-run 的行为测试兜
+  - "测试豁免按名字认：正式代码里不带 #[cfg(test)] 的 mod tests、命名为 tests.rs 或 *_tests.rs 的文件整块豁免（样例 bypass.gap.mod-tests-without-cfg）；靠审视"
+  - "shell 名和 -c 参数从常量、变量传进来（const SH: &str = \"sh\"）：字面量不在 Command 调用里，拦不住"

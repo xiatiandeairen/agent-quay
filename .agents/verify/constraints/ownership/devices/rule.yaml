@@ -1,0 +1,11 @@
+rule: "aq 只删自己能确认归属的设备：本账本按设备名里的账本标识只删自己建的（含崩溃留下的半成品）；用户自己的模拟器、Android 实例和认不出的 aq- 名字一律不动；别的账本的设备只有默认账本能收：iOS 模拟器连续闲置到闲置阈值，或那个账本留下的主人信息表明借用者已退出、借期已到（iOS 模拟器、Android 实例连同它的 AVD、浏览器会话）；非默认账本从不删别的账本的设备"
+why: "AGENTS.md 职责范围「别的程序占用的资源：不清理」；同一台 Mac 上多个 aq 账本（测试、临时 XDG_STATE_HOME）并存时，互删会让正在跑的验证突然丢设备。临时账本的进程退出后没人还设备，默认账本兜底收回，否则模拟器和模拟器内存一直占着（用户 2026-12 裁决 2B）"
+type: integration
+command: sh .agents/verify/constraints/ownership/devices/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑；用假 simctl、adb、emulator、agent-browser，不碰真设备
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 设备名格式、主人信息的存放位置或收回条件有意改动
+gaps:
+  - 真 simctl、真 Android 模拟器、真 agent-browser 下两个账本并存：只用假工具测，真机型的行为差异（如 simctl 删除中途失败）不覆盖
+  - 主人信息文件被手工改成别人的借用者：默认账本会照信息收回，不防人为篡改
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

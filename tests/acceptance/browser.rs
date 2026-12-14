@@ -9,7 +9,6 @@ fn browser_calls(e: &Env) -> String {
     std::fs::read_to_string(e.path("browser/calls.log")).unwrap_or_default()
 }
 
-// CASE-HOLD-3
 #[test]
 fn browser_opens_named_session() {
     let e = Env::new();
@@ -21,7 +20,6 @@ fn browser_opens_named_session() {
     assert!(browser_calls(&e).contains(&format!("--session {name} open about:blank")), "{}", browser_calls(&e));
 }
 
-// CASE-HOLD-3
 #[test]
 fn browsers_shared_by_many_agents() {
     let e = Env::new();
@@ -31,7 +29,6 @@ fn browsers_shared_by_many_agents() {
     assert_eq!(e.browsers().len(), 3, "各自一个会话：{:?}", e.browsers());
 }
 
-// CASE-HOLD-3
 #[test]
 fn browsers_admitted_by_memory() {
     let e = Env::with_config("mem = \"2G\"\n[browser]\nmem = \"1G\"\n");
@@ -43,7 +40,6 @@ fn browsers_admitted_by_memory() {
     assert_eq!(e.aq(&["status", &b.id(), "--wait", "10"]).status(), "held");
 }
 
-// CASE-RECLAIM-1
 #[test]
 fn release_closes_session_and_frees_memory() {
     let e = Env::new();
@@ -53,7 +49,6 @@ fn release_closes_session_and_frees_memory() {
     assert!(until(10, || e.q_i64("SELECT count(*) FROM hold_devices") == 0), "关完才释放内存");
 }
 
-// CASE-HOLD-7
 #[test]
 fn open_failure_rolls_back_group() {
     let e = Env::new();
@@ -64,7 +59,6 @@ fn open_failure_rolls_back_group() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices") + e.q_i64("SELECT count(*) FROM hold_accounts"), 0);
 }
 
-// CASE-RECLAIM-4, CASE-RECLAIM-9
 #[test]
 fn browser_not_idle_reclaimed_but_hold_time_closes_session() {
     let e = Env::new();
@@ -77,7 +71,6 @@ fn browser_not_idle_reclaimed_but_hold_time_closes_session() {
     assert!(until(10, || e.browsers().is_empty()));
 }
 
-// CASE-FAULT-2
 #[test]
 fn reconcile_closes_only_aq_orphans_never_user_session() {
     let e = Env::new();
@@ -87,7 +80,6 @@ fn reconcile_closes_only_aq_orphans_never_user_session() {
     assert!(until(10, || e.browsers() == ["mywork"]), "残留被对账关掉，用户自己的会话不动：{:?}", e.browsers());
 }
 
-// CASE-HOLD-3
 #[test]
 fn desktop_gives_session_name_to_many_agents() {
     let e = Env::new();
@@ -100,7 +92,6 @@ fn desktop_gives_session_name_to_many_agents() {
     assert!(!browser_calls(&e).contains(" open "), "desktop 不开浏览器会话：{}", browser_calls(&e));
 }
 
-// CASE-HOLD-4
 #[test]
 fn mixed_group_with_sim_browser_desktop() {
     let e = Env::new();

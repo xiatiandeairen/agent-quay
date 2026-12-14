@@ -1,0 +1,12 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,8 @@
+     }
+     Ok(())
+ }
++
++// 收回之后再删设备
++fn note() -> &'static str {
++    "reclaimed"
++}

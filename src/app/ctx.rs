@@ -29,7 +29,7 @@ pub struct Tuning {
     pub default_wait_s: u64,
     /// 运行中纠正重任务的观察窗口（文档：10 秒）。
     pub heavy_window_ms: i64,
-    /// 内存压力挡住多久后在输出里加说明（CASE-QUEUE-5）。正式值 10 分钟。
+    /// 内存压力挡住多久后在输出里加说明。正式值 10 分钟。
     pub pressure_warn_ms: i64,
 }
 
@@ -75,9 +75,9 @@ pub struct Ctx {
     pub exe: PathBuf,
     /// 触发命令名，写进 aq.log。
     pub by: &'static str,
-    /// 本账本标识，写进虚拟设备名；对账只删带本标识的设备（CASE-HOLD-9）。
+    /// 本账本标识，写进虚拟设备名；对账只删带本标识的设备。
     pub ledger: String,
-    /// 默认账本也认领旧格式（不带标识）的设备名（CASE-HOLD-10）。
+    /// 默认账本也认领旧格式（不带标识）的设备名。
     pub default_ledger: bool,
 }
 
@@ -111,7 +111,7 @@ impl Ctx {
     }
 
     /// 等待节奏：先 50ms，逐次翻倍到 poll（默认 1 秒）；不超过 deadline。
-    /// 没人排队时短命令几乎不多等（CASE-LOAD-4），长任务仍按每秒一次读库。
+    /// 没人排队时短命令几乎不多等，长任务仍按每秒一次读库。
     pub fn pace(&self, round: u32, deadline: Option<std::time::Instant>) {
         let step = Duration::from_millis(50u64.saturating_mul(1 << round.min(10))).min(self.tuning.poll);
         let step = match deadline {
@@ -122,7 +122,7 @@ impl Ctx {
     }
 
     /// 借用者：按环境变量认出已验证的 agent，再沿父进程链找到它的会话主进程 (pid, 名字, 启动时间)；
-    /// 认不出或链上找不到返回 None（CASE-RECLAIM-5、CASE-RECLAIM-5）。
+    /// 认不出或链上找不到返回 None。
     pub fn agent(&self) -> Option<(i64, String, i64)> {
         use aq_core::ports::Procs;
         let v = aq_sys::agent::verified()?;
@@ -168,7 +168,7 @@ impl Ctx {
         aq_core::devname::name(&self.ledger, hold_id, seq)
     }
 
-    /// held 借用距借期到还有多少秒；没借到时为 None（CASE-RECLAIM-9）。
+    /// held 借用距借期到还有多少秒；没借到时为 None。
     pub fn expires_in_s(&self, h: &aq_store::HoldRow) -> Option<i64> {
         h.acquired_at.map(|a| (a + h.request.hold_ms(self.limits.default_hold_ms) - self.now()) / 1000)
     }
@@ -182,7 +182,7 @@ impl Ctx {
     }
 
     /// 记下内存压力从什么时候开始：状态目录 `mem-pressure-since` 的修改时间就是开始时刻。
-    /// 每次检查时更新：紧张且文件不在就建，不紧张就删（CASE-QUEUE-5）。
+    /// 每次检查时更新：紧张且文件不在就建，不紧张就删。
     pub fn track_pressure(&self, tight: bool) {
         let f = self.dirs.state.join("mem-pressure-since");
         if !tight {

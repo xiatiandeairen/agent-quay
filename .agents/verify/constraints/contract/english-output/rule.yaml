@@ -1,0 +1,10 @@
+rule: "aq 的帮助、用法错误、配置错误提示和一次完整生命周期（排队、运行、借还、收回）写出的 stdout、stderr、aq.log 里没有中日韩文字和全角标点；用户传进来的路径和参数原样回显的除外"
+why: "aq 的输出给全球用户和 agent 解析，只用英文；代码注释是中文，最容易把中文带进输出"
+type: integration
+command: sh .agents/verify/constraints/contract/english-output/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 输出改成可本地化
+gaps:
+  - 验收测试没走到的出错分支：由 contract/english-literals 按字面量兜
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

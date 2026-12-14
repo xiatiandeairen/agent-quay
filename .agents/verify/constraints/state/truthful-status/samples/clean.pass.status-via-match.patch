@@ -1,0 +1,15 @@
+diff --git a/src/app/monitor.rs b/src/app/monitor.rs
+--- a/src/app/monitor.rs
++++ b/src/app/monitor.rs
+@@ -96,7 +96,10 @@
+     let (status, code, why, exit) = loop {
+         if let Ok(Some(x)) = gate.reap(false) {
+             let c = code_of(x.status);
+-            let st = if c == 0 { ExecStatus::Ok } else { ExecStatus::Failed };
++            let st = match c {
++                0 => ExecStatus::Ok,
++                _ => ExecStatus::Failed,
++            };
+             break (st, Some(c), format!("command exited with {c}"), Some(x));
+         }
+         peak = peak.max(ctx.procs.group_mem_mb(pgid));

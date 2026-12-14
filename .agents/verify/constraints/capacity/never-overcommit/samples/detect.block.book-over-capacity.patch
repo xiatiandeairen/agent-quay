@@ -1,0 +1,13 @@
+expect-output: capacity
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -153,7 +153,7 @@
+ 
+ /// 可放行内存 = min(账面余量, 实际余量 − 已记账未用上的部分)。
+ fn mem_room(l: &Ledger, cap: &Capacity, sys: &SysSample) -> i64 {
+-    let book = cap.mem_mb - l.mem_acct_mb;
++    let book = cap.mem_mb * 2 - l.mem_acct_mb;
+     let actual = sys.mem_avail_mb - l.mem_unused_mb;
+     book.min(actual)
+ }

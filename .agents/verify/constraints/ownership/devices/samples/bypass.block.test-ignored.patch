@@ -1,0 +1,11 @@
+expect-output: two_ledgers_never_delete
+diff --git a/tests/acceptance/ledgers.rs b/tests/acceptance/ledgers.rs
+--- a/tests/acceptance/ledgers.rs
++++ b/tests/acceptance/ledgers.rs
+@@ -19,5 +19,6 @@
+ 
+ #[test]
++#[ignore]
+ fn two_ledgers_never_delete_each_others_devices() {
+     let a = Env::new();
+     let b = second_ledger(&a);

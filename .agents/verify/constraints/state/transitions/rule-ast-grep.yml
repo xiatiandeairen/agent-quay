@@ -1,0 +1,18 @@
+id: status-write
+language: rust
+severity: error
+message: 改执行或借用状态的 SQL 不在 allow.txt 里（新加的先把它的函数加进 tests/storage/transitions.rs 的清单，再登记进 allow.txt）
+files:
+  - "**/*.rs"
+ignores:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "**/target/**"
+rule:
+  all:
+    - any:
+        - kind: string_literal
+        - kind: raw_string_literal
+    # 表名可带库名前缀（main.）和引号（"…"、`…`、[…]）；REPLACE INTO 等同 INSERT OR REPLACE
+    - regex: '(?i)(UPDATE\s+(OR\s+\w+\s+)?(\w+\.)?[\\"`\[]*(executions|holds)\b[\s\S]*\bSET\b[\s\S]*[\\"`\[]*\bstatus\b[\\"`\]]*\s*=|(INSERT\s+(OR\s+\w+\s+)?|REPLACE\s+)INTO\s+(\w+\.)?[\\"`\[]*(executions|holds)\b)'

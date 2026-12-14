@@ -1,0 +1,13 @@
+expect-output: 没有任何存储函数能走到
+diff --git a/crates/aq-store/src/hold.rs b/crates/aq-store/src/hold.rs
+--- a/crates/aq-store/src/hold.rs
++++ b/crates/aq-store/src/hold.rs
+@@ -108,7 +108,7 @@
+ }
+ 
+ pub fn mark_held(c: &Connection, id: &str, now: i64) -> Result<bool> {
+-    let n = c.execute("UPDATE holds SET status = 'held', acquired_at = ?2 WHERE id = ?1 AND status = 'waiting'", params![id, now])?;
++    let n = c.execute("UPDATE holds SET status = 'held', acquired_at = ?2 WHERE id = ?1 AND status = 'gone'", params![id, now])?;
+     Ok(n == 1)
+ }
+ 

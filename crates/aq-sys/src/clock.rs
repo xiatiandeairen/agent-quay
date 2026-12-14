@@ -1,4 +1,4 @@
-//! 时钟：*_at 用真实时间；超时用 CLOCK_UPTIME_RAW（机器睡眠不计入，CASE-RUN-7）。
+//! 时钟：*_at 用真实时间；超时用 CLOCK_UPTIME_RAW（机器睡眠不计入）。
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6,7 +6,7 @@ use aq_core::ports::Clock;
 
 pub struct RealClock;
 
-/// 验收用（CASE-RUN-7）：AQ_TEST_WALL_SKEW_FILE 指向的文件里写一个毫秒数，真实时间加上它，模拟机器睡眠后真实时间跳过一段、
+/// 验收用：AQ_TEST_WALL_SKEW_FILE 指向的文件里写一个毫秒数，真实时间加上它，模拟机器睡眠后真实时间跳过一段、
 /// 而 CLOCK_UPTIME_RAW 不动。正式环境不设。
 fn test_skew_ms() -> i64 {
     std::env::var_os("AQ_TEST_WALL_SKEW_FILE")

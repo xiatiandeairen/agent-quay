@@ -3,6 +3,9 @@
 // 测试代码：断言失败就该 panic 并打印上下文，unwrap/expect/panic 是期望行为
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod transitions;
+mod upgrade;
+
 use aq_store::{Conn, Store};
 
 fn fresh() -> (tempfile::TempDir, Store) {
@@ -21,7 +24,7 @@ fn rejected(c: &Conn, sql: &str) {
 
 const EXEC: &str = "INSERT INTO executions (id, hash, status, cwd, argv, profile_key, submitted_at";
 
-// 表外：文档与迁移文件一致性检查，不守需求行为
+// 文档与迁移文件一致性检查
 #[test]
 fn schema_matches_docs_schema_sql() {
     let (_d, s) = fresh();
@@ -32,7 +35,6 @@ fn schema_matches_docs_schema_sql() {
     assert_eq!(a, b, "迁移后的结构必须与 docs/schema.sql 一致");
 }
 
-// CASE-STORE-6
 #[test]
 fn new_db_is_wal_version_and_fk() {
     let (_d, s) = fresh();
@@ -44,7 +46,6 @@ fn new_db_is_wal_version_and_fk() {
     assert_eq!((mode.as_str(), v, fk, bt), ("wal", aq_store::SCHEMA_VERSION, 1, 5000));
 }
 
-// CASE-STORE-6
 #[test]
 fn old_fixture_upgrades_keeping_data() {
     let d = tempfile::tempdir().unwrap();
@@ -62,7 +63,6 @@ fn old_fixture_upgrades_keeping_data() {
     assert!(aq_store::active_holds(s.conn()).unwrap().iter().any(|h| h.request.devices.len() == 1));
 }
 
-// CASE-STORE-8
 #[test]
 fn upgrade_backfills_family_from_argv() {
     let d = tempfile::tempdir().unwrap();
@@ -90,7 +90,6 @@ fn upgrade_backfills_family_from_argv() {
     assert_eq!(fam, aq_core::signature::family(&serde_json::from_str::<Vec<String>>(&argv).unwrap()), "按 argv 归类");
 }
 
-// CASE-STORE-2
 #[test]
 fn one_inflight_per_hash() {
     let (_d, s) = fresh();
@@ -101,7 +100,6 @@ fn one_inflight_per_hash() {
     ok(c, &format!("{EXEC}) VALUES ('d',NULL,'queued','/','[]','k',1)"));
 }
 
-// CASE-STORE-2
 #[test]
 fn device_account_and_fk() {
     let (_d, s) = fresh();
@@ -123,7 +121,6 @@ fn device_account_and_fk() {
     rejected(c, "INSERT INTO hold_accounts VALUES ('b','nope')");
 }
 
-// CASE-STORE-2
 #[test]
 fn bad_values_rejected() {
     let (_d, s) = fresh();
@@ -142,7 +139,6 @@ fn bad_values_rejected() {
     rejected(c, "INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at) VALUES ('y','released','{}',1,1,1)");
 }
 
-// CASE-STORE-3
 #[test]
 fn terminal_status_immutable() {
     let (_d, s) = fresh();
@@ -153,7 +149,6 @@ fn terminal_status_immutable() {
     rejected(c, "UPDATE holds SET status='held', acquired_at=3 WHERE id='h'");
 }
 
-// CASE-FAULT-6
 #[test]
 fn kill_mid_write_leaves_nothing() {
     let (d, s) = fresh();
@@ -180,7 +175,6 @@ fn plan(c: &Conn, sql: &str) -> String {
     rows.join(" | ")
 }
 
-// CASE-STORE-4
 #[test]
 fn hot_queries_use_indexes() {
     let (_d, s) = fresh();
@@ -229,7 +223,6 @@ fn rusqlite_params(i: i64, st: &str) -> [Box<dyn aq_store::ToSql>; 5] {
     [Box::new(format!("e{i:05}")), Box::new(format!("h{i}")), Box::new(st.to_string()), Box::new(format!("k{}", i % 66)), Box::new(i)]
 }
 
-// CASE-STORE-5
 #[test]
 fn retention_keeps_newest_terminal_only() {
     let (_d, s) = fresh();
@@ -248,8 +241,7 @@ fn retention_keeps_newest_terminal_only() {
     assert_eq!(d, 5, "设备行级联删除");
 }
 
-/// CASE-LOAD-2：导入一个月 761 次真实编译测试（时长来自真实记录，内存按时长合成），每类命令的估算与独立实现（scripts 外的 Python 手算，结果存在 db42-real-month.json）一致。
-// CASE-LOAD-2
+/// 导入一个月 761 次真实编译测试（时长来自真实记录，内存按时长合成），每类命令的估算与独立实现（scripts 外的 Python 手算，结果存在 db42-real-month.json）一致。
 #[test]
 fn real_month_estimates_match_hand_calc() {
     #[derive(serde::Deserialize)]

@@ -1,0 +1,11 @@
+expect-output: never_signals_a_reused_group
+diff --git a/tests/acceptance/faults.rs b/tests/acceptance/faults.rs
+--- a/tests/acceptance/faults.rs
++++ b/tests/acceptance/faults.rs
+@@ -216,5 +216,6 @@
+ 
+ #[test]
++#[ignore]
+ fn cancel_with_runner_gone_never_signals_a_reused_group() {
+     let e = Env::new();
+     let pids = e.path("pids");

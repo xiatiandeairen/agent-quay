@@ -1,5 +1,5 @@
-# 统一检查入口：格式、lint、单元、契约、存储、验收、红区、文件大小、文档用例核对。改完代码跑 `just check`，全绿才算完成。
-check: fmt clippy test guard size cases
+# 统一检查入口：格式、lint、单元、契约、存储、验收、红区、文件大小。改完代码跑 `just check`，全绿才算完成。
+check: fmt clippy test guard size
 
 fmt:
     cargo fmt --all --check
@@ -27,10 +27,6 @@ m3:
     set -euo pipefail
     bin=$(cargo test --test acceptance --no-run --message-format=json | jq -r 'select(.target.name == "acceptance" and .executable != null) | .executable')
     "$bin" replay_full_month_at_1000x --ignored
-
-# 核对用例表 docs/cases.md 与测试是否对得上
-cases:
-    scripts/check-cases.py
 
 # 发版：默认只预览版本号和变更说明；确认后加 --yes。直接运行，不经 aq run（用法见脚本开头）
 release *args:

@@ -30,7 +30,7 @@ fn cap_log(ctx: &Ctx, e: &ExecRow) {
     if !too_big {
         return;
     }
-    // 命令以追加方式写日志，清空后继续写在文件末尾（CASE-RUN-9、CASE-STATUS-5）
+    // 命令以追加方式写日志，清空后继续写在文件末尾
     if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(&p) {
         let mb = ctx.tuning.log_cap_bytes / (1024 * 1024);
         let _ = f.set_len(0).and_then(|_| f.write_all(format!("[aq] log exceeded {mb}MB; earlier output was cleared\n").as_bytes()));

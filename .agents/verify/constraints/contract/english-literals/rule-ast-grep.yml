@@ -1,0 +1,34 @@
+id: cjk-literal
+language: rust
+severity: error
+message: 非测试代码的字符串字面量里有中日韩文字或全角标点
+files:
+  - "**/*.rs"
+ignores:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "**/target/**"
+rule:
+  all:
+    - any:
+        - kind: string_literal
+        - kind: raw_string_literal
+        - all:
+            - kind: token_tree
+            - regex: '"[^"]*[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}][^"]*"'
+    - regex: '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}]'
+    - not:
+        inside:
+          stopBy: end
+          kind: mod_item
+          has:
+            field: name
+            regex: '^tests?$'
+    - not:
+        inside:
+          stopBy: end
+          kind: function_item
+          follows:
+            kind: attribute_item
+            regex: '^#\[test\]$'

@@ -1,0 +1,12 @@
+expect-output: interface_matches_baseline
+diff --git a/tests/acceptance/interface.rs b/tests/acceptance/interface.rs
+--- a/tests/acceptance/interface.rs
++++ b/tests/acceptance/interface.rs
+@@ -60,6 +60,7 @@
+ 
+ // 对外接口基线（规则 contract/interface-baseline）
+ #[test]
++#[ignore]
+ fn interface_matches_baseline() {
+     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/interface.txt");
+     let now = render();

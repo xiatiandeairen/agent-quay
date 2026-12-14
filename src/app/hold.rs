@@ -28,7 +28,7 @@ pub struct HoldArgs {
     pub wait_s: Option<u64>,
 }
 
-/// `--for` 的时长：正整数加单位 s、m、h、d（CASE-RECLAIM-14）。返回秒。
+/// `--for` 的时长：正整数加单位 s、m、h、d。返回秒。
 pub fn parse_for(v: &str) -> Result<i64, String> {
     let bad = || format!("--for takes a positive duration with a unit, like 30m, 3h or 2d; got {v:?}");
     let (num, unit) = v.trim().split_at(v.trim().len().saturating_sub(1));
@@ -76,7 +76,7 @@ fn parse(a: &HoldArgs) -> AppResult<HoldRequest> {
     Ok(HoldRequest { devices, accounts: a.accounts.clone(), exclude: vec![], specs, for_s })
 }
 
-/// 提交时核对每台模拟器的版本、机型能不能组合出来；同样的写法只查一次（CASE-HOLD-14）。
+/// 提交时核对每台模拟器的版本、机型能不能组合出来；同样的写法只查一次。
 /// 组合不了：rejected unschedulable，不进账本；查不了（工具出错）：只给 message 的环境错误。
 fn check_specs(ctx: &Ctx, req: &HoldRequest) -> AppResult<Option<String>> {
     let mut seen = HashSet::new();
@@ -95,7 +95,7 @@ fn check_specs(ctx: &Ctx, req: &HoldRequest) -> AppResult<Option<String>> {
     Ok(None)
 }
 
-/// 借用者：已验证 agent 的会话主进程。认不出记为未识别（进程号 0），只按闲置收回（CASE-RECLAIM-5、CASE-RECLAIM-5）；
+/// 借用者：已验证 agent 的会话主进程。认不出记为未识别（进程号 0），只按闲置收回；
 /// 不拿直接调用方顶替：它多半是每条命令临时起的 shell，命令一结束就退出。
 fn owner(ctx: &Ctx) -> ProcId {
     ctx.agent().map_or(ProcId::UNKNOWN, |(pid, _, started_at)| ProcId { pid, started_at })
@@ -105,7 +105,7 @@ fn touch_used(ctx: &Ctx, id: &str) {
     let _ = File::create(ctx.dirs.used_file(id)); // 闲置起点；建不了时按 acquired_at 计
 }
 
-/// 真机：提交时探测一次，按「已声明 ∩ 此刻可用」判定（CASE-DEV-1、CASE-DEV-2）。不借真机就不探测。
+/// 真机：提交时探测一次，按「已声明 ∩ 此刻可用」判定。不借真机就不探测。
 fn check_real(req: &HoldRequest, ctx: &Ctx) -> Verdict {
     let types = real_types(req);
     if types.is_empty() {
@@ -207,7 +207,7 @@ fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picke
         match r {
             Ok(v) => {
                 if v.is_some() {
-                    waited.log_admitted(ctx, &h.id); // CASE-QUEUE-13
+                    waited.log_admitted(ctx, &h.id);
                 }
                 return Ok(v);
             }
@@ -273,6 +273,7 @@ pub fn runner(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<
     })?;
     if held {
         touch_used(ctx, id);
+        super::owners::write(ctx, &h, &made); // 非默认账本：给默认账本留主人信息
         ctx.log_transition(id, "waiting", "held", "devices ready");
     } else {
         discard(ctx, &made); // 创建期间被撤销：删掉刚建好的
@@ -285,7 +286,6 @@ pub fn runner(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<
 mod tests {
     use super::parse_for;
 
-    // CASE-RECLAIM-14
     #[test]
     fn hold_time_needs_positive_number_and_unit() {
         assert_eq!(parse_for("90s"), Ok(90));

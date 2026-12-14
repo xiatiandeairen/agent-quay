@@ -1,0 +1,13 @@
+expect-output: crates/aq-store/src/exec.rs
+diff --git a/crates/aq-store/src/exec.rs b/crates/aq-store/src/exec.rs
+--- a/crates/aq-store/src/exec.rs
++++ b/crates/aq-store/src/exec.rs
+@@ -256,3 +256,8 @@
+     }
+     Ok(h)
+ }
++
++pub fn touch(c: &Connection, id: &str) -> Result<bool> {
++    let n = c.execute("UPDATE executions SET status = status WHERE id = ?1", [id])?;
++    changed(n, id, "touch")
++}

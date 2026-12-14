@@ -29,7 +29,6 @@ fn sample_max(e: &Env, secs: u64, f: impl Fn(&Env) -> i64) -> i64 {
     m
 }
 
-// CASE-QUEUE-1, CASE-QUEUE-4
 #[test]
 fn at_most_two_heavy_running() {
     let e = Env::new();
@@ -40,7 +39,6 @@ fn at_most_two_heavy_running() {
     assert_eq!(e.aq(&args).code, 0, "排队的最终都能跑上");
 }
 
-// CASE-QUEUE-2
 #[test]
 fn book_memory_over_capacity_queues_not_fails() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"4G\""));
@@ -51,7 +49,6 @@ fn book_memory_over_capacity_queues_not_fails() {
     assert_eq!(s.code, 0, "{}", s.stdout);
 }
 
-// CASE-QUEUE-2
 #[test]
 fn actual_memory_low_queues() {
     let e = Env::new();
@@ -64,7 +61,6 @@ fn actual_memory_low_queues() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
 }
 
-// CASE-QUEUE-2
 #[test]
 fn disk_floor() {
     let e = Env::new();
@@ -77,7 +73,6 @@ fn disk_floor() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "30"]).status(), "ok", "磁盘恢复后开始");
 }
 
-// CASE-QUEUE-3
 #[test]
 fn hold_waiting_for_phone_lets_run_go_but_not_later_phone_hold() {
     let e = Env::new();
@@ -93,7 +88,6 @@ fn hold_waiting_for_phone_lets_run_go_but_not_later_phone_hold() {
     assert_eq!(e.aq(&["status", &h2.id()]).status(), "waiting", "后来的不插队");
 }
 
-// CASE-QUEUE-3
 #[test]
 fn head_build_waiting_for_memory_blocks_later_sim() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\"").replace("mem = \"3G\"", "mem = \"2G\""));
@@ -110,7 +104,6 @@ fn head_build_waiting_for_memory_blocks_later_sim() {
     assert_eq!(e.aq(&["status", &h.id(), "--wait", "10"]).status(), "held");
 }
 
-// CASE-CANCEL-4
 #[test]
 fn cancel_racing_admission_never_leaves_running_command() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -133,7 +126,6 @@ fn cancel_racing_admission_never_leaves_running_command() {
     }
 }
 
-// CASE-FAULT-8, CASE-QUEUE-1
 #[test]
 fn ten_agents_mixed_load() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"8G\""));
@@ -179,7 +171,6 @@ fn estimated(e: &Env, id: &str) -> bool {
     until(10, || e.q_i64(&format!("SELECT heavy IS NOT NULL FROM executions WHERE id='{id}'")) == 1)
 }
 
-// CASE-QUEUE-8, CASE-QUEUE-12, CASE-STATUS-4
 #[test]
 fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
     let e = Env::new();
@@ -203,7 +194,6 @@ fn below_floor_heavy_waits_light_runs_and_resumes_after_cleanup() {
     assert_eq!(e.wait_status(&head.id(), 20, &["ok"]).status(), "ok", "腾出空间后自动开始，不用重新提交");
 }
 
-// CASE-QUEUE-3, CASE-QUEUE-13, CASE-STATUS-4
 #[test]
 fn blocked_task_reports_head_and_logs_how_long() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));
@@ -211,7 +201,7 @@ fn blocked_task_reports_head_and_logs_how_long() {
     assert!(until(10, || running(&e) == 1));
     let head = sub(&e, "0", false, 4096, &["sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
-    // 记账 1100M：超过小任务的 1G，不走快命令通道（CASE-QUEUE-14），才会被排头挡住
+    // 记账 1100M：超过小任务的 1G，不走快命令通道，才会被排头挡住
     let c = sub(&e, "0", false, 1100, &["sh", "-c", "fake-task --secs 0 --exit 0"]);
     assert!(estimated(&e, &c.id()));
     let s = e.aq(&["status", &c.id()]);
@@ -228,7 +218,6 @@ fn blocked_task_reports_head_and_logs_how_long() {
     );
 }
 
-// CASE-QUEUE-13
 #[test]
 fn self_waiting_task_logs_what_it_waited_for() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"6G\""));

@@ -1,4 +1,4 @@
-//! 输出和交互只用英文（CASE-LANG-1～3）。每次 aq 调用的 stdout、stderr 和测试结束时的 aq.log 都由
+//! 输出和交互只用英文。每次 aq 调用的 stdout、stderr 和测试结束时的 aq.log 都由
 //! support 里的 assert_english 检查；这里补上公共封装覆盖不到的入口：帮助、写法错误、配置错误、内部报错。
 
 use std::process::Stdio;
@@ -10,7 +10,6 @@ fn raw(e: &Env, args: &[&str]) -> (String, String) {
     (String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
-// CASE-LANG-1
 #[test]
 fn help_usage_and_config_errors_are_english() {
     let e = Env::new();
@@ -43,7 +42,6 @@ fn help_usage_and_config_errors_are_english() {
     }
 }
 
-// CASE-LANG-2
 #[test]
 fn log_of_a_full_lifecycle_is_english() {
     let e = Env::new();
@@ -57,7 +55,6 @@ fn log_of_a_full_lifecycle_is_english() {
     // aq.log 由 Env 结束时检查
 }
 
-// CASE-LANG-3
 #[test]
 fn user_text_is_echoed_as_is() {
     let e = Env::new();

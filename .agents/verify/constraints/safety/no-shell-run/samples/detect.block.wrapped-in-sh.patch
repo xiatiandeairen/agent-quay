@@ -1,0 +1,14 @@
+expect-output: shell_syntax_in_argv_is_not_interpreted
+diff --git a/crates/aq-sys/src/spawn.rs b/crates/aq-sys/src/spawn.rs
+--- a/crates/aq-sys/src/spawn.rs
++++ b/crates/aq-sys/src/spawn.rs
+@@ -154,7 +154,8 @@
+         return 0;
+     }
+     let Some((prog, args)) = argv.split_first() else { return 127 };
+-    let err = Command::new(prog).args(args).exec();
++    let line = argv.join(" ");
++    let err = Command::new("/bin/sh").arg("-c").arg(&line).exec();
+     eprintln!("aq: cannot execute {prog}: {err}");
+     if err.kind() == std::io::ErrorKind::PermissionDenied {
+         126

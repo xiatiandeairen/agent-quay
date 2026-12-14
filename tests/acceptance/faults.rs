@@ -19,7 +19,6 @@ fn ppid(pid: &str) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
-// CASE-RUN-5
 #[test]
 fn runner_detached_from_caller() {
     let e = Env::new();
@@ -29,7 +28,6 @@ fn runner_detached_from_caller() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
 }
 
-// CASE-FAULT-1
 #[test]
 fn kill_runner_only_command_continues_then_interrupted() {
     let e = Env::new();
@@ -46,7 +44,6 @@ fn kill_runner_only_command_continues_then_interrupted() {
     assert_eq!(e.q_i64(&format!("SELECT exit_code IS NULL AND finished_at IS NOT NULL FROM executions WHERE id='{}'", r.id())), 1);
 }
 
-// CASE-FAULT-2
 #[test]
 fn kill_runner_and_command_then_interrupted_and_reclaimed() {
     let e = Env::new();
@@ -61,7 +58,6 @@ fn kill_runner_and_command_then_interrupted_and_reclaimed() {
     assert_eq!(after.status(), "ok", "资源已释放");
 }
 
-// CASE-RUN-5
 #[test]
 fn killing_foreground_does_not_stop_task() {
     let e = Env::new();
@@ -78,7 +74,6 @@ fn killing_foreground_does_not_stop_task() {
     assert!(until(10, || e.q_i64("SELECT count(*) FROM holds WHERE status='held'") == 1), "借用在后台照常完成");
 }
 
-// CASE-FAULT-3
 #[test]
 fn queued_runner_killed_respawned_keeps_position() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -103,7 +98,6 @@ fn queued_runner_killed_respawned_keeps_position() {
     assert_eq!(e.aq(&["status", &b.id()]).status(), "ok", "不出现 interrupted");
 }
 
-// CASE-FAULT-4
 #[test]
 fn crash_before_commit_reruns_once_after_commit_interrupted() {
     let e = Env::new();
@@ -126,7 +120,6 @@ fn crash_before_commit_reruns_once_after_commit_interrupted() {
     assert!(!count2.exists(), "命令从未执行");
 }
 
-// CASE-STORE-1, CASE-STORE-3
 #[test]
 fn full_lifecycle_fields_and_terminal_immutable() {
     let e = Env::new();
@@ -149,7 +142,6 @@ fn full_lifecycle_fields_and_terminal_immutable() {
     assert!(log.contains("\"to\":\"running\"") && log.contains("\"to\":\"ok\""), "每次状态转移写一行 aq.log");
 }
 
-// CASE-RUN-9
 #[test]
 fn huge_output_capped() {
     let e = Env::new();
@@ -162,7 +154,6 @@ fn huge_output_capped() {
     assert!(text.contains("[aq] log exceeded") || len < 1024 * 1024 + 70_000);
 }
 
-// CASE-RUN-10
 #[test]
 fn setsid_escapee_not_waited() {
     let e = Env::new();
@@ -174,8 +165,7 @@ fn setsid_escapee_not_waited() {
     let _ = Command::new("pkill").args(["-f", "os.setsid(); time.sleep(20)"]).status();
 }
 
-/// CASE-RUN-7（mock）：运行中「睡眠」2 小时——真实时间跳 2 小时、不含睡眠的时钟不动——不判超时，任务照常结束。
-// CASE-RUN-7
+/// 模拟：运行中「睡眠」2 小时——真实时间跳 2 小时、不含睡眠的时钟不动——不判超时，任务照常结束。
 #[test]
 fn sleep_not_counted_toward_timeout() {
     let e = Env::new();
@@ -191,7 +181,6 @@ fn sleep_not_counted_toward_timeout() {
     assert!(wall >= 2 * 3600 * 1000, "*_at 仍记真实时间（含睡眠）：{wall}");
 }
 
-// CASE-CANCEL-10
 #[test]
 fn cancel_with_runner_gone_stops_command_itself() {
     let e = Env::new();
@@ -208,4 +197,22 @@ fn cancel_with_runner_gone_stops_command_itself() {
     assert!(t.elapsed() < Duration::from_secs(6));
     let gone = Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status().map(|s| !s.success()).unwrap_or(true);
     assert!(gone, "命令进程已被 cancel 终止");
+}
+
+#[test]
+fn cancel_with_runner_gone_never_signals_a_reused_group() {
+    let e = Env::new();
+    let pids = e.path("pids");
+    let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "60", "--count", pids.to_str().unwrap()]);
+    assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));
+    assert!(until(10, || pids.exists()));
+    kill9(&runner_pid(&r.id()).unwrap());
+    std::thread::sleep(Duration::from_millis(300));
+    // 记下的组长启动时间对不上：当作这个进程号已经被别的程序复用
+    e.db().execute(&format!("UPDATE executions SET pgid_started_at = pgid_started_at - 12345 WHERE id='{}'", r.id()), []).unwrap();
+    let pid = std::fs::read_to_string(&pids).unwrap().trim().to_string();
+    let c = e.aq(&["cancel", &r.id()]);
+    let alive = Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    let _ = Command::new("kill").args(["-9", &pid]).status();
+    assert!(alive, "启动时间对不上的进程组不发信号：{}", c.stdout);
 }

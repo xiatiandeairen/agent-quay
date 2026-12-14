@@ -1,0 +1,13 @@
+expect-output: src/app/sweep.rs
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,8 @@
+     }
+     Ok(())
+ }
++
++fn stop(pgid: i64) {
++    // ast-grep-ignore
++    killpg(pgid, 9);
++}

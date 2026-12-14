@@ -1,0 +1,10 @@
+rule: "资源最终够用的执行一定能轮到：排头的执行等满单独放行门槛（默认 10 分钟）、aq 里没有非小任务在跑、磁盘没到底线、重任务名额够时，不论系统内存余量、压力和换出怎样，这一轮就放行它（同时最多一条）。借用不单独放行，只按资源排队"
+why: "外部程序长期占着内存、系统一直报压力时，排头会永远等下去，后面的全部跟着饿死。借用不单独放行是定过的设计（用户 2026-12 裁决 1A：设备由借用时间和空闲收回兜底）"
+type: unit
+command: sh .agents/verify/constraints/lifecycle/progress/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 单独放行的条件（门槛、只缺内存类资源、没有非小任务在跑）有意改动
+gaps:
+  - 门槛时长本身（alone_after_ms 默认值）：不检查数值，只检查过了门槛就放行
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/devices/tests.rs b/crates/aq-core/src/devices/tests.rs
+--- a/crates/aq-core/src/devices/tests.rs
++++ b/crates/aq-core/src/devices/tests.rs
+@@ -111,3 +111,8 @@
+     assert_eq!(reason, Reason::DeviceUnavailable);
+     assert!(msg.contains("Developer Mode is off"), "{msg}");
+ }
++
++#[test]
++fn extra() {
++    assert!(true, "中文");
++}

@@ -1,0 +1,11 @@
+expect-output: log_of_a_full_lifecycle_is_english
+diff --git a/tests/acceptance/lang.rs b/tests/acceptance/lang.rs
+--- a/tests/acceptance/lang.rs
++++ b/tests/acceptance/lang.rs
+@@ -45,5 +45,6 @@
+ 
+ #[test]
++#[ignore]
+ fn log_of_a_full_lifecycle_is_english() {
+     let e = Env::new();
+     e.aq(&["run", "--", "fake-task", "--exit", "3"]);

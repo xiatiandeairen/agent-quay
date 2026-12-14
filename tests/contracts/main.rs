@@ -150,8 +150,7 @@ fn simulator_real_agent_browser() {
     sim_contract(&aq_sys::browser::AgentBrowser { cmd: vec!["agent-browser".into()] });
 }
 
-/// 真件：进程组内 2 个忙循环跑 1.5 秒，按累计 CPU 时间算出约 2 核（验证 mach 时钟单位换算，CASE-EST-10 的前提）。
-// CASE-EST-10
+/// 真件：进程组内 2 个忙循环跑 1.5 秒，按累计 CPU 时间算出约 2 核（验证 mach 时钟单位换算， 的前提）。
 #[test]
 fn procs_real_group_cpu_measures_cores() {
     use std::os::unix::process::CommandExt;

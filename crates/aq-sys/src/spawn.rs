@@ -69,7 +69,7 @@ pub struct Launch<'a> {
     pub cwd: &'a Path,
     pub log: &'a Path,
     pub env: &'a [(&'a str, String)],
-    /// 命令的 CPU 优先级（nice 值，0～20，0 不降）。机器忙时让用户手上的 App 先拿到 CPU（CASE-PROT-1）。
+    /// 命令的 CPU 优先级（nice 值，0～20，0 不降）。机器忙时让用户手上的 App 先拿到 CPU。
     pub nice: i32,
 }
 

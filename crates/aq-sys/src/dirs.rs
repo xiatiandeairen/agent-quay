@@ -24,12 +24,21 @@ impl Dirs {
         Ok(Self::at(&x.config_dir().join("aq/config.toml"), &state_root.join("aq")))
     }
 
-    /// 是不是默认账本（`~/.local/state/aq`，不受 XDG_STATE_HOME 影响）。旧格式的设备名只由默认账本认领（CASE-HOLD-10）。
+    /// 是不是默认账本（`~/.local/state/aq`，不受 XDG_STATE_HOME 影响）。旧格式的设备名只由默认账本认领。
     pub fn is_default_state(&self) -> bool {
-        let Ok(x) = Xdg::new() else { return false };
-        let default = x.home_dir().join(".local/state/aq");
+        let Some(default) = Self::default_state() else { return false };
         let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         canon(&self.state) == canon(&default)
+    }
+
+    /// 默认账本的状态目录 `~/.local/state/aq`；找不到 HOME 时为 None。
+    pub fn default_state() -> Option<PathBuf> {
+        Xdg::new().ok().map(|x| x.home_dir().join(".local/state/aq"))
+    }
+
+    /// 别的账本借出设备时，在默认账本这里留的主人信息。
+    pub fn owners_dir(default_state: &Path) -> PathBuf {
+        default_state.join("owners")
     }
 
     pub fn at(config_file: &Path, state: &Path) -> Dirs {

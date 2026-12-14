@@ -1,0 +1,6 @@
+diff --git a/crates/aq-core/clippy.toml b/crates/aq-core/clippy.toml
+new file mode 100644
+--- /dev/null
++++ b/crates/aq-core/clippy.toml
+@@ -0,0 +1 @@
++too-many-lines-threshold = 80

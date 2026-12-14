@@ -1,0 +1,11 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,7 @@
+     }
+     Ok(())
+ }
++
++fn inline(argv: &[String]) -> bool {
++    argv.iter().any(|a| a == "-c")
++}

@@ -139,7 +139,7 @@ pub fn judge(req: &HoldRequest, cap: &Capacity, scans: &[(DeviceType, Result<Vec
     v
 }
 
-/// 指定了 id 的真机：没登记 → unschedulable（只借登记过的，指定了也一样）；登记了但此刻不可用 → device_unavailable（CASE-HOLD-20）。
+/// 指定了 id 的真机：没登记 → unschedulable（只借登记过的，指定了也一样）；登记了但此刻不可用 → device_unavailable。
 fn named_miss(req: &HoldRequest, t: DeviceType, declared: &[String], down: &[Unavailable]) -> Option<(Reason, String)> {
     let named = req.devices.iter().enumerate().filter(|(_, d)| **d == t).filter_map(|(i, _)| req.spec(i).id);
     for id in named {

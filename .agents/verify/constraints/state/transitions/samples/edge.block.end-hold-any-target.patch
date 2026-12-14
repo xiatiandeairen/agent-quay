@@ -1,0 +1,13 @@
+expect-output: held → waiting
+diff --git a/crates/aq-store/src/hold.rs b/crates/aq-store/src/hold.rs
+--- a/crates/aq-store/src/hold.rs
++++ b/crates/aq-store/src/hold.rs
+@@ -133,7 +133,7 @@
+     let from = match to {
+         HoldStatus::Released => "'held', 'waiting'",
+         HoldStatus::Reclaimed => "'held'",
+-        _ => return Err(StoreError::Sql(format!("end_hold {id}: a hold cannot end as {to}"))),
++        _ => "'held'",
+     };
+     let n = c.execute(
+         &format!("UPDATE holds SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status IN ({from})"),

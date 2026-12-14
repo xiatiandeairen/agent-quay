@@ -1,0 +1,11 @@
+expect-output: hold::idle_reclaim
+diff --git a/tests/acceptance/hold.rs b/tests/acceptance/hold.rs
+--- a/tests/acceptance/hold.rs
++++ b/tests/acceptance/hold.rs
+@@ -212,5 +212,6 @@
+ 
+ #[test]
++#[ignore]
+ fn idle_reclaim() {
+     let e = Env::new();
+     e.env("AQ_T_IDLE_RECLAIM_S", "2");

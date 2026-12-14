@@ -1,0 +1,12 @@
+diff --git a/crates/aq-store/src/exec.rs b/crates/aq-store/src/exec.rs
+--- a/crates/aq-store/src/exec.rs
++++ b/crates/aq-store/src/exec.rs
+@@ -259,4 +259,8 @@
+         }
+     }
+     Ok(h)
++}
++
++pub fn requeue(c: &Connection, id: &str, now: i64) -> Result<bool> {
++    end_from(c, id, "running", ExecStatus::Queued, now)
+ }

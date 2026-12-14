@@ -17,7 +17,6 @@ fn worktree(repo: &Path, name: &str) -> std::path::PathBuf {
     wt
 }
 
-// CASE-REUSE-2
 #[test]
 fn same_commit_clean_same_fingerprint_across_worktrees() {
     let e = Env::new();
@@ -32,7 +31,6 @@ fn same_commit_clean_same_fingerprint_across_worktrees() {
     assert_eq!(fp(&e, &nogit), None, "不在 git 里没有指纹");
 }
 
-// CASE-REUSE-2
 #[test]
 fn identical_dirty_and_revert() {
     let e = Env::new();
@@ -49,7 +47,6 @@ fn identical_dirty_and_revert() {
     assert!(!fp.contains("dirty"), "改回原样后指纹回到 SHA：{fp}");
 }
 
-// CASE-REUSE-2
 #[test]
 fn untracked_counts_ignored_does_not() {
     let e = Env::new();
@@ -63,7 +60,6 @@ fn untracked_counts_ignored_does_not() {
     assert_ne!(fp(&e, &repo), fp(&e, &wt));
 }
 
-// CASE-REUSE-2
 #[test]
 fn submodule_change_counts() {
     let e = Env::new();
@@ -88,7 +84,6 @@ fn submodule_change_counts() {
     assert!(fp1.contains("dirty"), "子模块改动要进指纹：{fp1}");
 }
 
-// CASE-REUSE-2
 #[test]
 fn rebased_same_content_different_sha() {
     let e = Env::new();
@@ -113,7 +108,6 @@ fn rebased_same_content_different_sha() {
     assert_ne!(fp(&e, &repo), fp(&e, &wt));
 }
 
-// CASE-RUN-11
 #[test]
 fn same_command_at_once_runs_every_time() {
     let e = Env::new();
@@ -141,7 +135,6 @@ fn same_command_at_once_runs_every_time() {
     assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 6, "命令执行了 6 次");
 }
 
-// CASE-REUSE-5
 #[test]
 fn content_changed_while_running() {
     let e = Env::new();
@@ -154,7 +147,6 @@ fn content_changed_while_running() {
     assert_eq!(s.one()["content_changed"], true);
 }
 
-// CASE-REUSE-6
 #[test]
 fn fingerprint_never_touches_index_or_lock() {
     let e = Env::new();
@@ -164,7 +156,7 @@ fn fingerprint_never_touches_index_or_lock() {
     let st0 = git(&repo, &["status", "--porcelain"]);
     let idx = repo.join(".git/index");
     let before = std::fs::metadata(&idx).unwrap().modified().unwrap();
-    std::fs::write(repo.join(".git/index.lock"), "").unwrap(); // CASE-REUSE-6：别人持有 index.lock
+    std::fs::write(repo.join(".git/index.lock"), "").unwrap(); // 别人持有 index.lock
     let r = e.aq_in(&repo, &["run", "--", "true"]);
     assert_eq!(r.status(), "ok");
     assert!(e.q_str(&format!("SELECT fingerprint FROM executions WHERE id='{}'", r.id())).unwrap().contains("dirty"));
@@ -174,7 +166,6 @@ fn fingerprint_never_touches_index_or_lock() {
     assert_eq!(git(&repo, &["status", "--porcelain"]), st0);
 }
 
-// CASE-RUN-3
 #[test]
 fn odd_cwd_and_argv_run_verbatim() {
     let e = Env::new();

@@ -35,7 +35,7 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 - 改状态只走 `aq-store` 里带原状态条件的函数（数据库触发器只兜「终态再改」，倒退无检查）。
 - 列出进行中的执行用两次等值查询，不写 `status IN (...)`（无检查）。
 - 对外命令、输出、退出码变了，同一个提交里改 `skills/agent-quay/SKILL.md`，并在提交正文写一行 `BREAKING CHANGE: <调用方要改什么>`，发版时据此升次版本号（无检查）。
-- 新增用例先登记，再在守它的测试上方标 `CASE-*` 编号，不守需求行为的测试标 `// 表外：<原因>`（由 `just cases` 兜底，登记的位置和格式见 `scripts/check-cases.py` 开头的说明）。
+- 要长期守住的约束写成 `.agents/verify/constraints/` 里的规则（用 agent-verify 落地和执行）；只有真设备、真会话才验得了的写进 `docs/drills.md`，发版前演练。
 - 不用 `unwrap`/`expect`/`panic`，文件不超过 400 行、函数不超过 60 行（由 clippy 和 `scripts/check-size.sh` 兜底）。
 - 已发布的迁移和迁移夹具只增不改，结构变更加新迁移（由 `scripts/guard.sh` 兜底）。
 

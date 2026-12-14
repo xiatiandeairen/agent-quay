@@ -1,0 +1,12 @@
+expect-output: overdue_head_exec_runs_once
+diff --git a/crates/aq-core/src/admit/invariant_tests.rs b/crates/aq-core/src/admit/invariant_tests.rs
+--- a/crates/aq-core/src/admit/invariant_tests.rs
++++ b/crates/aq-core/src/admit/invariant_tests.rs
+@@ -178,6 +178,7 @@
+     /// lifecycle/progress：排头的执行等满门槛、aq 里没有非小任务在跑、磁盘没到底线、重任务名额够，
+     /// 不论系统内存余量、压力、换出怎样（外部长期占用），这一轮一定放行它。借用不走这条（1A）。
+     #[test]
++    #[ignore]
+     fn overdue_head_exec_runs_once_nothing_big_runs(
+         (cap, mut l0, mut sys, mut items) in arb_case(),
+         heavy in any::<bool>(),

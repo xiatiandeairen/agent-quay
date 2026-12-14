@@ -13,7 +13,6 @@ fn heavy_in(e: &Env, cwd: &std::path::Path, wait: &str, cmd: &[&str]) -> Res {
     e.aq_in(cwd, &args)
 }
 
-// CASE-QUEUE-1
 #[test]
 fn two_release_worktrees_build_together_cargo_third() {
     let e = Env::new();
@@ -31,7 +30,6 @@ fn two_release_worktrees_build_together_cargo_third() {
     assert_eq!(e.aq(&["status", &a.id(), &b.id(), &c.id(), "--wait", "30"]).code, 0);
 }
 
-// CASE-RUN-4
 #[test]
 fn background_build_then_status_wait_replaces_sleep_loop() {
     let e = Env::new();
@@ -42,7 +40,6 @@ fn background_build_then_status_wait_replaces_sleep_loop() {
     assert!(t.elapsed() < Duration::from_secs(5), "结束即返回，不空等到 600 秒");
 }
 
-// CASE-REUSE-5
 #[test]
 fn edit_during_build_marks_content_changed() {
     let e = Env::new();
@@ -53,7 +50,6 @@ fn edit_during_build_marks_content_changed() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).one()["content_changed"], true);
 }
 
-// CASE-LOAD-3
 #[test]
 fn sdk_chain_each_step_own_id_failure_stops_chain() {
     let e = Env::new();
@@ -79,7 +75,6 @@ fn sdk_chain_each_step_own_id_failure_stops_chain() {
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 3, "失败后没有自动提交后续步骤");
 }
 
-// CASE-HOLD-4
 #[test]
 fn meeting_two_sims_two_accounts() {
     let e = Env::new();
@@ -92,7 +87,6 @@ fn meeting_two_sims_two_accounts() {
     assert_eq!(e.aq(&["status", &other.id(), "--wait", "10"]).status(), "held", "release 后 A 立即可借");
 }
 
-// CASE-RECLAIM-3, CASE-RECLAIM-4
 #[test]
 fn forgotten_and_overnight_holds_reclaimed_without_residue() {
     let e = Env::new();
@@ -108,7 +102,6 @@ fn forgotten_and_overnight_holds_reclaimed_without_residue() {
     assert_eq!(e.aq(&["status"]).lines[0]["sims"], 0, "内存记账减少");
 }
 
-// CASE-LOAD-1, CASE-QUEUE-1
 #[test]
 fn eight_sessions_peak() {
     let e = Env::new();
@@ -137,7 +130,6 @@ fn eight_sessions_peak() {
     assert!(outs.iter().all(|o| ["ok", "held"].contains(&o.status())), "所有人最终都能跑上");
 }
 
-// CASE-RUN-6
 #[test]
 fn hung_build_times_out_and_queue_moves_on() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -148,7 +140,6 @@ fn hung_build_times_out_and_queue_moves_on() {
     assert_eq!((s.lines[0]["status"].as_str(), s.lines[1]["status"].as_str()), (Some("timeout"), Some("ok")));
 }
 
-// CASE-EST-13, CASE-STATUS-4
 #[test]
 fn first_swift_first_seen_then_measured_and_human_says_so() {
     let e = Env::new();
@@ -166,7 +157,6 @@ struct Job {
 
 /// 场景回放：真实记录里最忙的 2 小时（20 次 xcodebuild）按 120 倍速重放。
 /// 比较：运行中重任务始终 ≤ 2；全部成功；打印排队时间供与附录 C 对照。
-// CASE-LOAD-1
 #[test]
 fn replay_busiest_two_hours_at_120x() {
     let e = Env::new();
@@ -220,7 +210,6 @@ fn ideal_fifo_mean_wait(jobs: &[Job], n: usize) -> f64 {
 
 /// 一个月 761 次真实编译测试按 1000 倍速整月回放（约 45 分钟，`just m3` 手动跑）。
 /// 时长按真实记录（单条上限 2 小时，超出的按超时处理）；比较：重任务始终 ≤ 2、没有因资源不足失败、排队接近理想先来先服务。
-// CASE-LOAD-1
 #[test]
 #[ignore]
 fn replay_full_month_at_1000x() {

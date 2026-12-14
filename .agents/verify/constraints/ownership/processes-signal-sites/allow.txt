@@ -1,0 +1,5 @@
+# 允许发信号的文件（相对 git 顶层）；加一行之前先确认这里只对 aq 自己起的进程发信号
+crates/aq-sys/src/spawn.rs
+crates/aq-sys/src/cmd.rs
+src/app/monitor.rs
+src/app/release.rs

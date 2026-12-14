@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use crate::support::*;
 
-// CASE-STATUS-1
 #[test]
 fn overview_has_seven_fields_and_lists_everything() {
     // 只留 1 台真机（iOS），借走 1 台即 100%
@@ -24,7 +23,6 @@ fn overview_has_seven_fields_and_lists_everything() {
     e.aq(&["cancel", &r.id()]);
 }
 
-// CASE-STATUS-2
 #[test]
 fn multi_id_wait_exit_code_by_priority() {
     let e = Env::new();
@@ -48,7 +46,6 @@ fn multi_id_wait_exit_code_by_priority() {
     assert_eq!(s.code, 3, "带上不存在的 id 取写法错 3");
 }
 
-// CASE-RUN-2
 #[test]
 fn unknown_id_is_usage() {
     let e = Env::new();
@@ -56,7 +53,6 @@ fn unknown_id_is_usage() {
     assert_eq!((s.code, s.one()["reason"].as_str()), (3, Some("usage")));
 }
 
-// CASE-STATUS-4
 #[test]
 fn human_same_exit_code() {
     let e = Env::new();
@@ -69,7 +65,6 @@ fn human_same_exit_code() {
     assert_eq!(x.code, 3);
 }
 
-// CASE-STATUS-3
 #[test]
 fn fields_appear_only_when_applicable() {
     let e = Env::new();
@@ -89,7 +84,6 @@ fn fields_appear_only_when_applicable() {
     assert_eq!(e.aq(&["status", &h.id()]).code, 0, "released → 0");
 }
 
-// CASE-FAULT-9
 #[test]
 fn write_lock_held_over_5s_is_busy_and_unchanged() {
     let e = Env::new();
@@ -104,7 +98,6 @@ fn write_lock_held_over_5s_is_busy_and_unchanged() {
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 0, "数据不变");
 }
 
-// CASE-FAULT-7
 #[test]
 fn db_deleted_recreated_and_unwritable_state_reports_path() {
     let e = Env::new();
@@ -124,7 +117,6 @@ fn db_deleted_recreated_and_unwritable_state_reports_path() {
     assert!(msg.contains(ro.to_str().unwrap()) && msg.contains("sandbox"), "给出需要放行的路径：{msg}");
 }
 
-// CASE-STATUS-4
 #[test]
 fn human_shows_state_dir() {
     let a = Env::new();
@@ -135,7 +127,6 @@ fn human_shows_state_dir() {
     assert_ne!(ha.lines().next(), hb.lines().next());
 }
 
-// CASE-STATUS-5
 #[test]
 fn bad_config_line_is_usage_with_line_number() {
     let e = Env::new();
@@ -147,7 +138,6 @@ fn bad_config_line_is_usage_with_line_number() {
     }
 }
 
-// CASE-STATUS-6
 #[test]
 fn top_draws_one_frame_when_not_a_terminal() {
     let e = Env::new();
@@ -164,7 +154,7 @@ fn top_draws_one_frame_when_not_a_terminal() {
     assert_eq!(e.aq(&["cancel", &q.id()]).code, 0);
 }
 
-// 表外：aq.log 的删除记录按设备类型措辞（排查用，不是需求行为）
+// aq.log 的删除记录按设备类型措辞（排查用）
 #[test]
 fn deletion_note_names_the_device_type() {
     let e = Env::new();

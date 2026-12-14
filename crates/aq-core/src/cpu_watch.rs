@@ -69,7 +69,6 @@ mod tests {
 
     const S: u64 = 1_000_000_000;
 
-    // CASE-EST-10
     #[test]
     fn heavy_after_full_window_of_four_cores() {
         let mut w = CpuWatch::new(2000);
@@ -84,7 +83,6 @@ mod tests {
         assert!(w.is_heavy());
     }
 
-    // CASE-EST-10
     #[test]
     fn one_core_stays_light() {
         let mut w = CpuWatch::new(2000);
@@ -95,7 +93,6 @@ mod tests {
         assert!(!w.is_heavy());
     }
 
-    // CASE-EST-10
     #[test]
     fn short_lived_processes_counted_by_pid_turnover() {
         // 每 500ms 换一批 4 个新进程，每个出现时已累计 0.5 秒：仍测到约 4 核
@@ -107,7 +104,6 @@ mod tests {
         assert!(w.window_cores().unwrap() >= 3.9);
     }
 
-    // CASE-EST-10
     #[test]
     fn window_slides_so_old_burst_fades() {
         let mut w = CpuWatch::new(2000);

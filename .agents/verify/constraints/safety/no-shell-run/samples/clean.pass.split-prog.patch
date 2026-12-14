@@ -1,0 +1,13 @@
+diff --git a/crates/aq-sys/src/spawn.rs b/crates/aq-sys/src/spawn.rs
+--- a/crates/aq-sys/src/spawn.rs
++++ b/crates/aq-sys/src/spawn.rs
+@@ -153,7 +153,8 @@
+     if n != 1 {
+         return 0;
+     }
+-    let Some((prog, args)) = argv.split_first() else { return 127 };
++    let Some(prog) = argv.first() else { return 127 };
++    let args = &argv[1..];
+     let err = Command::new(prog).args(args).exec();
+     eprintln!("aq: cannot execute {prog}: {err}");
+     if err.kind() == std::io::ErrorKind::PermissionDenied {

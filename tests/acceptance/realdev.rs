@@ -26,7 +26,6 @@ fn two_phones() -> Env {
     Env::with_config(&DEFAULT_CONFIG.replace("ids = [\"phone-1\"]", "ids = [\"phone-1\", \"phone-2\"]"))
 }
 
-// CASE-DEV-1
 #[test]
 fn wired_and_wireless_both_held() {
     let e = two_phones();
@@ -37,7 +36,6 @@ fn wired_and_wireless_both_held() {
     assert_eq!(ids, vec!["phone-1", "phone-2"], "无线、调试通道没开也算可用");
 }
 
-// CASE-DEV-2
 #[test]
 fn only_declared_unavailable_rejected_without_queueing() {
     let e = Env::new();
@@ -51,7 +49,6 @@ fn only_declared_unavailable_rejected_without_queueing() {
     assert_eq!(e.q_i64("SELECT count(*) FROM holds"), 0, "不排队、不留借用");
 }
 
-// CASE-DEV-3
 #[test]
 fn undeclared_connected_listed_never_lent() {
     let e = Env::new();
@@ -64,7 +61,6 @@ fn undeclared_connected_listed_never_lent() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices"), 0, "未声明的绝不借出");
 }
 
-// CASE-DEV-3
 #[test]
 fn empty_list_unschedulable_with_snippet() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("[ios-device]\nids = [\"phone-1\"]\n", ""));
@@ -81,7 +77,6 @@ fn empty_list_unschedulable_with_snippet() {
     assert!(o.get("undeclared").is_none() && o.get("config_snippet").is_none(), "什么都没连就不带");
 }
 
-// CASE-DEV-1
 #[test]
 fn skips_unavailable_takes_available() {
     let e = two_phones();
@@ -90,7 +85,6 @@ fn skips_unavailable_takes_available() {
     assert_eq!((r.status(), r.one()["devices"][0]["id"].as_str()), ("held", Some("phone-2")), "{}", r.stdout);
 }
 
-// CASE-DEV-4
 #[test]
 fn busy_phone_waits_unavailable_never_given() {
     let e = two_phones();
@@ -107,7 +101,6 @@ fn busy_phone_waits_unavailable_never_given() {
     assert_eq!((w.status(), w.one()["devices"][0]["id"].as_str()), ("held", Some("phone-1")), "{}", w.stdout);
 }
 
-// CASE-DEV-2
 #[test]
 fn android_unauthorized_rejected_emulator_not_listed() {
     let e = Env::new();
@@ -119,7 +112,6 @@ fn android_unauthorized_rejected_emulator_not_listed() {
     assert!(o.get("undeclared").is_none(), "emulator-5554 是模拟器，不算未声明的真机：{o}");
 }
 
-// CASE-DEV-2
 #[test]
 fn missing_devicectl_rejected_and_sims_never_probe() {
     let e = Env::new();
@@ -133,7 +125,6 @@ fn missing_devicectl_rejected_and_sims_never_probe() {
     assert!(!e.path("dev/devicectl.log").exists(), "不借真机就不探测");
 }
 
-// CASE-HOLD-20
 #[test]
 fn named_phone_is_lent_or_waited_for() {
     let e = two_phones();
@@ -158,7 +149,6 @@ fn named_phone_is_lent_or_waited_for() {
     }
 }
 
-// CASE-HOLD-20
 #[test]
 fn named_phone_not_connected_rejected() {
     let e = two_phones();

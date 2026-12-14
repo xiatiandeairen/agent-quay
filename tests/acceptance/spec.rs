@@ -14,7 +14,6 @@ fn rt(v: &str) -> String {
     format!("com.apple.CoreSimulator.SimRuntime.iOS-{}", v.replace('.', "-"))
 }
 
-// CASE-HOLD-13
 #[test]
 fn ios_version_and_model_are_combined_with_defaults() {
     let e = Env::new();
@@ -39,7 +38,6 @@ fn ios_version_and_model_are_combined_with_defaults() {
     assert!(c[c.len() - 2].ends_with(&rt("26.2")) && c[c.len() - 1].ends_with(&rt("27.2")), "一组里各用各的版本：{c:?}");
 }
 
-// CASE-HOLD-19
 #[test]
 fn android_version_and_model_are_combined_with_the_configured_avd() {
     let e = Env::new();
@@ -69,7 +67,6 @@ fn rejected(e: &Env, args: &[&str]) -> String {
     r.one()["message"].as_str().unwrap_or_default().to_string()
 }
 
-// CASE-HOLD-14
 #[test]
 fn unfit_ios_combinations_are_rejected_at_submit() {
     let e = Env::new();
@@ -88,7 +85,6 @@ fn unfit_ios_combinations_are_rejected_at_submit() {
     assert_eq!(e.q_i64("SELECT count(*) FROM holds"), 0);
 }
 
-// CASE-HOLD-14
 #[test]
 fn ios_model_misses_say_whether_the_name_or_the_version_is_wrong() {
     let e = Env::new();
@@ -115,7 +111,6 @@ fn ios_model_misses_say_whether_the_name_or_the_version_is_wrong() {
     assert!(m.contains("iPhone 18 Pro (the default model, [ios-sim] model in config.toml) needs iOS 27.0 or newer"), "{m}");
 }
 
-// CASE-HOLD-14
 #[test]
 fn unfit_android_combinations_are_rejected_at_submit() {
     let e = Env::new();
@@ -130,7 +125,6 @@ fn unfit_android_combinations_are_rejected_at_submit() {
     assert!(e.aq_avds().is_empty() && e.emus().is_empty());
 }
 
-// CASE-HOLD-15
 #[test]
 fn spec_on_other_devices_and_bad_forms_are_usage_errors() {
     let e = Env::new();
@@ -148,7 +142,6 @@ fn spec_on_other_devices_and_bad_forms_are_usage_errors() {
     }
 }
 
-// CASE-HOLD-16
 #[test]
 fn plain_android_emu_builds_a_new_avd_from_the_configured_one() {
     let e = Env::new();
@@ -166,7 +159,6 @@ fn plain_android_emu_builds_a_new_avd_from_the_configured_one() {
     assert_eq!(std::fs::read_to_string(e.path(".android/avd/test_avd.avd/config.ini")).unwrap(), before, "配置 AVD 内容不变");
 }
 
-// CASE-HOLD-17
 #[test]
 fn hold_written_before_upgrade_still_works() {
     let e = Env::new();
@@ -181,7 +173,6 @@ fn hold_written_before_upgrade_still_works() {
     assert!(created(&e).pop().unwrap_or_default().ends_with(&format!("iPhone 17 Pro {}", rt("27.2"))), "按默认值新建");
 }
 
-// CASE-HOLD-18
 #[test]
 fn help_shows_device_types_spec_form_and_examples() {
     let e = Env::new();
@@ -204,7 +195,6 @@ fn help_shows_device_types_spec_form_and_examples() {
     assert!(out(&["--help"]).contains("aq hold <device>[@<version>][:<model>]"));
 }
 
-// CASE-RECLAIM-13
 #[test]
 fn android_avd_goes_with_the_instance_and_leftovers_are_swept() {
     let e = Env::new();

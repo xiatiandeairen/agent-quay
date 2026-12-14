@@ -1,0 +1,4 @@
+# 放过的现存中文字面量（路径<TAB>原文）：只当内部评估键存进账本、不输出；用户 2026-12-14 定保留
+crates/aq-core/src/signature.rs	"<路径>"
+crates/aq-core/src/signature.rs	"<路径>/{name}"
+crates/aq-core/src/signature.rs	("<路径>/{name}")

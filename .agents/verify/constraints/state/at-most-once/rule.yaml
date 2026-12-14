@@ -1,0 +1,9 @@
+rule: "一条提交最多执行一次、终态只有一个：runner 在提交前崩溃会重新执行一次，提交后崩溃标为中断、不再执行；并发取消、取消和放行同时发生、归还和收回同时发生时，结局只记一次；终态写入后不再改变"
+why: "多个 agent 并发提交、取消、kill -9 是常态。同一条命令跑两次可能重复推送、重复迁移数据；终态被改写会让 agent 拿到前后矛盾的结果"
+type: integration
+command: sh .agents/verify/constraints/state/at-most-once/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 执行语义改成允许自动重试（至少一次）
+gaps:
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

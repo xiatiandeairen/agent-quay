@@ -1,0 +1,11 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,7 @@
+     }
+     Ok(())
+ }
++
++fn stop(mut c: std::process::Child) {
++    let _ = c.kill();
++}

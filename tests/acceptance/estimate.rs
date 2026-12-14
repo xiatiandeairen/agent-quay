@@ -6,7 +6,6 @@ fn mem_of(e: &Env, id: &str) -> i64 {
     e.q_i64(&format!("SELECT mem_mb FROM executions WHERE id='{id}'"))
 }
 
-// CASE-EST-5
 #[test]
 fn one_measurement_times_1_2() {
     let e = Env::new();
@@ -17,7 +16,6 @@ fn one_measurement_times_1_2() {
     assert_eq!(mem_of(&e, &r.id()), (peak as f64 * 1.2).ceil() as i64, "1 次实测：峰值 × 1.2");
 }
 
-// CASE-EST-13
 #[test]
 fn first_seen_without_history_is_light() {
     let e = Env::new();
@@ -31,7 +29,6 @@ fn first_seen_without_history_is_light() {
     assert_eq!(mem_of(&e, &r.id()), 1024);
 }
 
-// CASE-EST-13
 #[test]
 fn first_seen_with_history_uses_machine_median() {
     let e = Env::new();
@@ -43,7 +40,6 @@ fn first_seen_with_history_uses_machine_median() {
     assert_eq!(mem_of(&e, &r.id()), median.max(256), "全机实测峰值中位数（不低于 256MB）");
 }
 
-// CASE-EST-13
 #[test]
 fn first_seen_starts_at_once() {
     let e = Env::new();
@@ -59,7 +55,6 @@ fn first_seen_starts_at_once() {
     assert_eq!(heavy, 0, "按轻任务放行");
 }
 
-// CASE-EST-9
 #[test]
 fn over_physical_memory_rejected_unschedulable() {
     // 先有一次 100M 的实测，再把容量和物理内存都调到 64M：按实测记账 120M 超过物理内存，永远满足不了
@@ -72,8 +67,6 @@ fn over_physical_memory_rejected_unschedulable() {
     assert_eq!(e.q_i64(&format!("SELECT started_at IS NULL FROM executions WHERE id='{}'", r.id())), 1, "从未进入 running");
 }
 
-// CASE-EST-9
-// CASE-QUEUE-15
 #[test]
 fn over_capacity_queues_then_runs_alone() {
     // 容量 64M、物理内存 36G：记账 120M 超过容量、不超过物理内存 → 排队等内存，等满门槛后单独开始
@@ -89,7 +82,6 @@ fn over_capacity_queues_then_runs_alone() {
     assert!(e.aq_log().contains("admitted_alone after"), "aq.log 记下单独放行：{}", e.aq_log());
 }
 
-// CASE-EST-12
 #[test]
 fn actual_over_estimate_not_killed_blocks_others() {
     let e = Env::new();
@@ -110,7 +102,7 @@ fn actual_over_estimate_not_killed_blocks_others() {
 
 /// 两个目录跑同一条命令（命令原文相同 → 签名相同），各自读本目录的 mem.txt 决定占多少内存；
 /// a 跑三次 1G、b 跑三次 50M 之后，在两处各提交一次并让它们排队，返回两处的记账内存。
-/// 跑满 3 次才按本处实测；不到 3 次借同类（全机共用），会被另一处拉高（CASE-EST-20）。
+/// 跑满 3 次才按本处实测；不到 3 次借同类（全机共用），会被另一处拉高。
 fn mem_after_history(e: &Env, a: &std::path::Path, b: &std::path::Path) -> (i64, i64) {
     let cmd = ["sh", "-c", "fake-task --mem \"$(cat mem.txt)\""];
     let run = |dir: &std::path::Path, wait: &str| {
@@ -134,7 +126,6 @@ fn mem_after_history(e: &Env, a: &std::path::Path, b: &std::path::Path) -> (i64,
     out
 }
 
-// CASE-EST-19
 #[test]
 fn nogit_dirs_estimated_separately() {
     let e = Env::new();
@@ -147,7 +138,6 @@ fn nogit_dirs_estimated_separately() {
     assert!(b < 600, "第二个目录按自己的 50M 实测记账：{b}MB（第一个 {a}MB）");
 }
 
-// CASE-EST-20
 #[test]
 fn new_command_borrows_similar_commands() {
     let e = Env::new();

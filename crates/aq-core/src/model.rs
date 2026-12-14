@@ -41,7 +41,7 @@ str_enum!(Reason {
 
 str_enum!(ReclaimReason { OwnerExit => "owner_exit", Idle => "idle", Expired => "expired" });
 
-/// 退出码：一个码只对应调用方的一种下一步（CASE-STATUS-3）。
+/// 退出码：一个码只对应调用方的一种下一步。
 pub mod exit {
     /// 完成，继续。
     pub const DONE: i32 = 0;
@@ -56,7 +56,7 @@ pub mod exit {
     /// 需要人，把 message 转告用户。
     pub const HUMAN: i32 = 5;
 
-    /// 多个对象合成一个退出码：取最需要处理的，5 > 3 > 1 > 4 > 2 > 0，不取数值最大（CASE-STATUS-2）。
+    /// 多个对象合成一个退出码：取最需要处理的，5 > 3 > 1 > 4 > 2 > 0，不取数值最大。
     pub fn worst(codes: impl IntoIterator<Item = i32>) -> i32 {
         codes.into_iter().max_by_key(|c| rank(*c)).unwrap_or(DONE)
     }
@@ -149,10 +149,10 @@ pub struct HoldRequest {
     /// 提交时声明了但不可用的真机 id，分配时跳过（见 devices.rs）。为空时不写进 JSON。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
-    /// 每台设备指定的版本和机型，与 devices 一一对应；全是默认时为空、不写进 JSON（升级前的记录也没有它，CASE-HOLD-17）。
+    /// 每台设备指定的版本和机型，与 devices 一一对应；全是默认时为空、不写进 JSON（升级前的记录也没有它）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub specs: Vec<crate::devspec::DeviceSpec>,
-    /// `aq hold --for` 声明的借期（秒）。没写时不写进 JSON，按默认借期（升级前的记录也没有它，CASE-RECLAIM-9）。
+    /// `aq hold --for` 声明的借期（秒）。没写时不写进 JSON，按默认借期（升级前的记录也没有它）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_s: Option<i64>,
 }
@@ -192,7 +192,7 @@ pub struct ExecView {
     /// 评估出的预计时长（秒），放行时判小任务用；旧记录为空。
     pub est_s: Option<i64>,
     pub pgid: Option<ProcId>,
-    /// 命令原文：参数里带着借到的设备 id 时刷新该借用（CASE-RECLAIM-10）。
+    /// 命令原文：参数里带着借到的设备 id 时刷新该借用。
     pub argv: Vec<String>,
 }
 
@@ -224,7 +224,6 @@ pub struct AccountRow {
 mod tests {
     use super::*;
 
-    // CASE-RECLAIM-9
     #[test]
     fn request_without_hold_time_uses_default() {
         let old: HoldRequest = serde_json::from_str(r#"{"devices":["ios-sim"],"accounts":[]}"#).unwrap_or_default();
@@ -246,7 +245,6 @@ mod tests {
         assert_eq!(DeviceType::parse("pad"), None);
     }
 
-    // CASE-STATUS-3
     #[test]
     fn exit_codes_follow_doc() {
         use ExecStatus as E;
@@ -275,7 +273,6 @@ mod tests {
         }
     }
 
-    // CASE-STATUS-2
     #[test]
     fn worst_exit_code_by_priority() {
         use exit::worst;

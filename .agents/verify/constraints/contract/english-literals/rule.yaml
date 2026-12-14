@@ -1,0 +1,10 @@
+rule: "非测试代码（src/、crates/ 下，除 tests.rs、*_tests.rs、tests/ 目录和 #[cfg(test)] 的 tests 模块、#[test] 函数）的字符串字面量里没有中日韩文字和全角标点；allow.txt 列出的现存字面量除外"
+why: "aq 的 stdout、stderr、aq.log 给全球用户和 agent 解析，只用英文。验收测试只覆盖跑得到的路径；少见的出错分支里写一句中文提示，测试发现不了，字面量检查补上这一块"
+type: lint
+command: sh .agents/verify/constraints/contract/english-literals/check.sh
+skip_when: 这次改动没碰 src/、crates/
+update_when: 输出改成可本地化（有意输出非英文）
+existing: "crates/aq-core/src/signature.rs 的 signature、normalize_token、normalize_value 里 3 处「<路径>」占位：只当内部评估键存进账本、不输出，改了会让历史实测对不上（用户 2026-12-14 定：保留）"
+gaps:
+  - 用 \u 转义写出的中文（"\u{8DEF}"）：字面量里没有中文字符，拦不住；运行时输出由 contract/english-output 的验收测试兜
+  - "测试豁免按名字认：正式代码里不带 #[cfg(test)] 的 mod tests、命名为 tests.rs 或 *_tests.rs 的文件整块豁免（样例 bypass.gap.mod-tests-without-cfg）；靠审视"

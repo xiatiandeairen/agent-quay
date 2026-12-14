@@ -1,0 +1,114 @@
+# aq 对外接口基线（tests/acceptance/interface.rs 生成，不要手改）
+
+## aq --help
+
+Resource queue for many agents on one Mac: run heavy commands in turn, borrow and return devices and accounts
+
+Usage: aq <COMMAND>
+
+Commands:
+  run      Submit a command: aq run [--wait <secs>] [--human] -- <command> [args...]
+  status   Show the machine or the given ids; --wait waits until all finish or time runs out; --top shows a live dashboard
+  cancel   Cancel a queued or running execution; for a running one, waits until it has stopped
+  hold     Borrow a set of devices and accounts: aq hold <device>[@<version>][:<model>]... [--account <name>]...
+  release  Return a whole hold
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+
+## aq run --help
+
+Submit a command: aq run [--wait <secs>] [--human] -- <command> [args...]
+
+Usage: aq run [OPTIONS] [-- <CMD>...]
+
+Arguments:
+  [CMD]...  The command after `--` runs as is, without a shell
+
+Options:
+      --wait <WAIT>  Wait at most this many seconds (default 100; 0 submits without waiting)
+      --human        
+  -h, --help         Print help
+
+## aq status --help
+
+Show the machine or the given ids; --wait waits until all finish or time runs out; --top shows a live dashboard
+
+Usage: aq status [OPTIONS] [IDS]...
+
+Arguments:
+  [IDS]...  
+
+Options:
+      --wait <WAIT>  
+      --human        
+      --top          Dashboard redrawn every 0.5s in a terminal, Ctrl-C to quit; prints one frame when stdout is not a terminal
+  -h, --help         Print help
+
+## aq cancel --help
+
+Cancel a queued or running execution; for a running one, waits until it has stopped
+
+Usage: aq cancel [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --human  
+  -h, --help   Print help
+
+## aq hold --help
+
+Borrow a set of devices and accounts: aq hold <device>[@<version>][:<model>]... [--account <name>]...
+
+Usage: aq hold [OPTIONS] [DEVICES]...
+
+Arguments:
+  [DEVICES]...  One per device: ios-sim, android-emu, ios-device, android-device, browser, desktop. Simulators take [@<version>][:<model>]: ios-sim@26.2, "ios-sim@26.2:iPhone 16 Pro", android-emu@35:pixel_7. Without them: the newest iOS / the [android-emu] avd, and the model from config.toml. Phones take :<id> to pick one declared in config.toml: ios-device:00008150-001A2B3C4D5E; without it, the first free one in the config order
+
+Options:
+      --account <ACCOUNTS>  Test account to borrow with the devices; repeat for more
+      --for <DURATION>      How long to keep the hold, counted from when the devices are ready: 30m, 3h, 2d (default 1h). It is reclaimed then even if still in use; idle for 30 minutes reclaims it earlier
+      --wait <WAIT>         Wait at most this many seconds (default 100; 0 submits without waiting)
+      --human               
+  -h, --help                Print help
+
+Examples:
+  aq hold ios-sim                          newest iOS, model from config.toml
+  aq hold ios-sim@26.2 ios-sim@26.2        two iOS 26.2 simulators
+  aq hold "ios-sim@26.2:iPhone 16 Pro" android-emu@35:pixel_7 --account zhang0003
+  aq hold ios-sim --for 3h                 keep it 3 hours (default 1h)
+  aq hold ios-device:00008150-001A2B3C4D5E that phone (an id from [ios-device] ids in config.toml)
+
+## aq release --help
+
+Return a whole hold
+
+Usage: aq release [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --human  
+  -h, --help   Print help
+
+## exit codes
+
+0 DONE
+1 FAILED
+2 PENDING
+3 USAGE
+4 RETRY
+5 HUMAN
+
+## enum values
+
+status (run): queued running ok failed timeout interrupted cancelled rejected
+status (hold): waiting held released reclaimed rejected
+device: ios-sim android-emu ios-device android-device browser desktop
+reason: usage unschedulable device_error busy device_unavailable
+reclaim reason: owner_exit idle expired

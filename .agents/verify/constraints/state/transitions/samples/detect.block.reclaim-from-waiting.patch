@@ -1,0 +1,13 @@
+expect-output: waiting → reclaimed
+diff --git a/crates/aq-store/src/hold.rs b/crates/aq-store/src/hold.rs
+--- a/crates/aq-store/src/hold.rs
++++ b/crates/aq-store/src/hold.rs
+@@ -132,7 +132,7 @@
+ pub fn end_hold(c: &Connection, id: &str, to: HoldStatus, now: i64) -> Result<bool> {
+     let from = match to {
+         HoldStatus::Released => "'held', 'waiting'",
+-        HoldStatus::Reclaimed => "'held'",
++        HoldStatus::Reclaimed => "'held', 'waiting'",
+         _ => return Err(StoreError::Sql(format!("end_hold {id}: a hold cannot end as {to}"))),
+     };
+     let n = c.execute(

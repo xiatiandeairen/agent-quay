@@ -1,0 +1,13 @@
+expect-output: non_default_ledgers_never
+diff --git a/src/app/simgc.rs b/src/app/simgc.rs
+--- a/src/app/simgc.rs
++++ b/src/app/simgc.rs
+@@ -83,7 +83,7 @@
+             ctx.log_note(&hold_id, &format!("sweep: deleting leftover {} {name}", device_noun(t)));
+         }
+     }
+-    if ctx.default_ledger {
++    if true {
+         super::foreign::sweep(ctx, store, t, sim, &list)?;
+     }
+     Ok(())

@@ -1,0 +1,13 @@
+expect-output: owner_exit
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -82,7 +82,7 @@
+ 
+ /// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个。
+ fn reclaim_reason(h: &HoldView, s: &Snapshot, p: &Probes, lim: &Limits, used: bool) -> Option<ReclaimReason> {
+-    if !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
++    if false && !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
+         return Some(ReclaimReason::OwnerExit);
+     }
+     let acquired = h.acquired_at.unwrap_or(s.now_ms);

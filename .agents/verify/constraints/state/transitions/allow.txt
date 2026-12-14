@@ -1,0 +1,12 @@
+# 允许写执行、借用表的 SQL（路径<TAB>SQL 字面量第一行）。改状态的（mark_running、finish、end_from、mark_held、reject_hold、end_hold）都在 tests/storage/transitions.rs 的函数清单里逐个试过；其余几条（两个 INSERT 只写初始状态，set_estimate、mark_heavy、request_cancel 只在 WHERE 里读 status）不改状态。新加一行前，改状态的先把函数加进测试
+crates/aq-store/src/hold.rs	"INSERT INTO holds (id, status, request, owner_pid, owner_started_at, requested_at) VALUES (?1, 'waiting', ?2, ?3, ?4, ?5)"
+crates/aq-store/src/hold.rs	"UPDATE holds SET status = 'held', acquired_at = ?2 WHERE id = ?1 AND status = 'waiting'"
+crates/aq-store/src/hold.rs	"UPDATE holds SET status = 'rejected', ended_at = ?2 WHERE id = ?1 AND status = 'waiting'"
+crates/aq-store/src/hold.rs	"UPDATE holds SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status IN ({from})"
+crates/aq-store/src/exec.rs	"INSERT INTO executions (id, status, cwd, argv, profile_key, fingerprint, submitted_at, family) VALUES (?1, 'queued', ?2, ?3, ?4, ?5, ?6, ?7)"
+crates/aq-store/src/exec.rs	"UPDATE executions SET heavy = ?2, mem_mb = ?3, timeout_s = ?4, est_s = ?5 WHERE id = ?1 AND status = 'queued'"
+crates/aq-store/src/exec.rs	"UPDATE executions SET status = 'running', started_at = ?2, pgid = ?3, pgid_started_at = ?4 WHERE id = ?1 AND status = 'queued' AND cancel_requested = 0"
+crates/aq-store/src/exec.rs	"UPDATE executions SET heavy = 1 WHERE id = ?1 AND status = 'running' AND heavy = 0"
+crates/aq-store/src/exec.rs	"UPDATE executions SET status = ?2, finished_at = ?3, exit_code = ?4, peak_mem_mb = ?5, cpu_avg_cores = ?6, content_changed = ?7 \
+crates/aq-store/src/exec.rs	"UPDATE executions SET status = ?2, finished_at = ?3 WHERE id = ?1 AND status = '{from}'"
+crates/aq-store/src/exec.rs	"UPDATE executions SET cancel_requested = 1 WHERE id = ?1 AND status = 'running'"

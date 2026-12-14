@@ -9,7 +9,6 @@ fn created_log(e: &Env) -> String {
     std::fs::read_to_string(e.path("sim/created.log")).unwrap_or_default()
 }
 
-// CASE-HOLD-1, CASE-HOLD-8
 #[test]
 fn sim_created_named_and_booted() {
     let e = Env::new();
@@ -24,7 +23,6 @@ fn sim_created_named_and_booted() {
     assert!(e.state().join(format!("holds/{id}.used")).exists());
 }
 
-// CASE-HOLD-4
 #[test]
 fn devices_and_accounts() {
     let e = Env::new();
@@ -42,7 +40,6 @@ fn devices_and_accounts() {
     assert_eq!(r.one()["accounts"], serde_json::json!(["c"]));
 }
 
-// CASE-HOLD-5, CASE-HOLD-4
 #[test]
 fn account_taken_waits_then_gets_after_release() {
     let e = Env::new();
@@ -54,7 +51,6 @@ fn account_taken_waits_then_gets_after_release() {
     assert_eq!((s.code, s.status()), (0, "held"));
 }
 
-// CASE-QUEUE-13
 #[test]
 fn waiting_hold_logs_what_it_waited_for() {
     let e = Env::new();
@@ -71,7 +67,6 @@ fn waiting_hold_logs_what_it_waited_for() {
     assert!(!log.lines().any(|l| l.contains(&a.id()) && l.contains("admitted after")), "没排过队的不写：{log}");
 }
 
-// CASE-RUN-2
 #[test]
 fn usage_errors() {
     let e = Env::new();
@@ -82,7 +77,6 @@ fn usage_errors() {
     assert_eq!(e.q_i64("SELECT count(*) FROM holds"), 0);
 }
 
-// CASE-HOLD-4
 #[test]
 fn two_groups_same_phone_and_account_all_or_nothing() {
     let e = Env::new();
@@ -97,7 +91,6 @@ fn two_groups_same_phone_and_account_all_or_nothing() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_accounts"), 1);
 }
 
-// CASE-HOLD-6
 #[test]
 fn unschedulable_and_memory_bound_sims() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"4G\""));
@@ -111,7 +104,6 @@ fn unschedulable_and_memory_bound_sims() {
     assert_eq!((b.code, b.status()), (2, "waiting"));
 }
 
-// CASE-HOLD-7
 #[test]
 fn create_failure_rolls_back_whole_group() {
     let e = Env::new();
@@ -128,7 +120,6 @@ fn create_failure_rolls_back_whole_group() {
     assert_eq!(r.one()["reason"], "device_error", "没装 Xcode");
 }
 
-// CASE-HOLD-8
 #[test]
 fn wait_returns_waiting_then_held_with_memory_reserved() {
     let e = Env::new();
@@ -142,7 +133,6 @@ fn wait_returns_waiting_then_held_with_memory_reserved() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE device IS NOT NULL"), 1, "UDID 已回填");
 }
 
-// CASE-RECLAIM-1
 #[test]
 fn release_frees_now_deletes_sim_later() {
     let e = Env::new();
@@ -159,7 +149,6 @@ fn release_frees_now_deletes_sim_later() {
     assert_eq!((again.code, again.one()), (0, rel.one()), "输出不变");
 }
 
-// CASE-RECLAIM-2, CASE-RUN-2, CASE-CANCEL-3, CASE-STORE-1
 #[test]
 fn release_waiting_and_unknown() {
     let e = Env::new();
@@ -179,7 +168,6 @@ fn fake_agent(e: &Env, inner: &str) -> std::process::Child {
     e.as_process("fakeagent", &[("CLAUDECODE", "1"), ("AQ_T_AGENT_ARGV0", "fakeagent")], &format!("{inner}; sleep 300"))
 }
 
-// CASE-RECLAIM-3
 #[test]
 fn owner_exit_reclaims_and_deletes_sim() {
     let e = Env::new();
@@ -195,7 +183,6 @@ fn owner_exit_reclaims_and_deletes_sim() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_accounts"), 0);
 }
 
-// CASE-RECLAIM-3
 #[test]
 fn pid_reused_with_other_start_time_reclaims() {
     let e = Env::new();
@@ -210,7 +197,6 @@ fn pid_reused_with_other_start_time_reclaims() {
     let _ = agent.wait();
 }
 
-// CASE-RECLAIM-4
 #[test]
 fn idle_reclaim() {
     let e = Env::new();
@@ -246,7 +232,6 @@ fn modified(p: &std::path::Path) -> std::time::SystemTime {
     std::fs::metadata(p).and_then(|m| m.modified()).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
-// CASE-FAULT-5
 #[test]
 fn kill_hold_runner_mid_creation_leaves_no_residue() {
     let e = Env::new();
@@ -269,7 +254,6 @@ fn kill_hold_runner_mid_creation_leaves_no_residue() {
     );
 }
 
-// CASE-RECLAIM-6
 #[test]
 fn sim_log_dir_removed_with_sim() {
     let e = Env::new();
@@ -297,7 +281,6 @@ fn hold_via_shell(e: &Env, envs: &[(&str, &str)], agent_name: &str) -> String {
     id
 }
 
-// CASE-RECLAIM-5
 #[test]
 fn unidentified_owner_not_reclaimed_on_caller_exit_but_idle() {
     let e = Env::new();
@@ -311,7 +294,6 @@ fn unidentified_owner_not_reclaimed_on_caller_exit_but_idle() {
     assert_eq!(e.aq(&["status", &id]).status(), "reclaimed", "闲置超限收回");
 }
 
-// CASE-RECLAIM-5
 #[test]
 fn claude_env_without_claude_ancestor_is_unidentified() {
     let e = Env::new();

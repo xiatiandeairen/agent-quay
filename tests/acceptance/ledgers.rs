@@ -17,7 +17,6 @@ fn reconcile(e: &Env) {
     e.aq(&["status"]);
 }
 
-// CASE-HOLD-9
 #[test]
 fn two_ledgers_never_delete_each_others_devices() {
     let a = Env::new();
@@ -50,7 +49,6 @@ fn two_ledgers_never_delete_each_others_devices() {
     }));
 }
 
-// CASE-HOLD-10
 #[test]
 fn legacy_names_reclaimed_only_by_default_ledger() {
     let other = Env::new();
@@ -66,7 +64,6 @@ fn legacy_names_reclaimed_only_by_default_ledger() {
     assert!(until(10, || other.sims().is_empty()), "默认账本删掉旧格式的残留：{:?}", other.sims());
 }
 
-// CASE-RECLAIM-15
 #[test]
 fn default_ledger_deletes_other_ledgers_idle_simulators_only() {
     let other = Env::new();
@@ -99,7 +96,6 @@ fn default_ledger_deletes_other_ledgers_idle_simulators_only() {
     let _ = user.wait();
 }
 
-// CASE-RECLAIM-15
 #[test]
 fn non_default_ledgers_never_delete_other_ledgers_simulators() {
     let a = Env::new();
@@ -113,7 +109,6 @@ fn non_default_ledgers_never_delete_other_ledgers_simulators() {
     assert_eq!(a.sims(), vec![a.dev_name(&h.id(), 1)], "只有默认账本清理别的账本的闲置模拟器");
 }
 
-// CASE-HOLD-11
 #[test]
 fn held_device_deleted_outside_aq_is_reported_missing() {
     let e = Env::new();
@@ -126,4 +121,92 @@ fn held_device_deleted_outside_aq_is_reported_missing() {
     assert_eq!(s.status(), "held", "状态不变，由调用方决定归还重借");
     assert_eq!(s.one()["missing"], serde_json::json!([udid]), "{}", s.stdout);
     assert!(e.aq_log().contains("held devices are gone"));
+}
+
+/// 默认账本，加一个和它同一个 HOME（同一台机器同一个用户）、共用假 simctl、假 Android、假 agent-browser 的临时账本。
+fn default_and_temp() -> (Env, Env) {
+    let default = Env::new();
+    default.env("XDG_STATE_HOME", &default.path(".local/state").to_string_lossy());
+    let temp = Env::new();
+    let home = default.dir.path().to_string_lossy().into_owned();
+    temp.env("HOME", &home);
+    for (k, d) in [("FAKE_SIM_DIR", "sim"), ("FAKE_BROWSER_DIR", "browser"), ("FAKE_EMU_DIR", "emu")] {
+        temp.env(k, &default.path(d).to_string_lossy());
+    }
+    (default, temp)
+}
+
+/// 正在跑的假 Android 实例（端口）。
+fn running_emus(e: &Env) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(e.path("emu/running")) else { return vec![] };
+    rd.flatten().map(|x| x.file_name().to_string_lossy().into_owned()).collect()
+}
+
+#[test]
+fn default_ledger_reclaims_other_ledgers_devices_when_holder_exits() {
+    let (default, temp) = default_and_temp();
+    let out = temp.path("out");
+    let mut agent = temp.as_process(
+        "fakeagent",
+        &[("CLAUDECODE", "1"), ("AQ_T_AGENT_ARGV0", "fakeagent")],
+        &format!("{AQ} hold ios-sim android-emu browser --for 1h > {}; sleep 300", out.display()),
+    );
+    assert!(until(20, || std::fs::read_to_string(&out).is_ok_and(|s| s.contains("\"held\""))), "临时账本借到三台");
+    std::fs::write(default.path("sim/devices/MY-OWN"), "my-sim").unwrap();
+    reconcile(&default);
+    assert_eq!(default.sims().len(), 2, "借用者还在、借期没到：不动 {:?}", default.sims());
+    assert_eq!((running_emus(&default).len(), default.browsers().len()), (1, 1));
+    agent.kill().unwrap();
+    let _ = agent.wait();
+    assert!(
+        until(10, || {
+            reconcile(&default);
+            default.sims() == vec!["my-sim".to_string()] && running_emus(&default).is_empty() && default.browsers().is_empty()
+        }),
+        "借用者退出后三类都收回：{:?} {:?} {:?}",
+        default.sims(),
+        running_emus(&default),
+        default.browsers()
+    );
+    assert!(temp.aq_avds().is_empty(), "建它的账本目录里的 AVD 一并删掉：{:?}", temp.aq_avds());
+    let log = std::fs::read_to_string(default.path(".local/state/aq/aq.log")).unwrap_or_default();
+    for noun in ["simulator", "Android emulator", "browser session"] {
+        assert!(log.contains(&format!("another aq's {noun}")) && log.contains("its holder exited"), "{noun}：{log}");
+    }
+}
+
+#[test]
+fn default_ledger_reclaims_other_ledgers_devices_after_hold_time() {
+    let (default, temp) = default_and_temp();
+    let h = temp.aq(&["hold", "android-emu", "browser", "--for", "3s"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    reconcile(&default);
+    assert_eq!((running_emus(&default).len(), default.browsers().len()), (1, 1), "借用者未识别：借期没到不动");
+    assert!(
+        until(10, || {
+            reconcile(&default);
+            running_emus(&default).is_empty() && default.browsers().is_empty()
+        }),
+        "借期到了收回"
+    );
+    let log = std::fs::read_to_string(default.path(".local/state/aq/aq.log")).unwrap_or_default();
+    assert!(log.contains("its hold time is up"), "{log}");
+    assert!(!default.path(".local/state/aq/owners").read_dir().is_ok_and(|mut d| d.next().is_some()), "收回后主人信息清掉");
+}
+
+#[test]
+fn non_default_ledgers_never_reclaim_by_owner() {
+    let (default, temp) = default_and_temp();
+    let other = Env::new();
+    other.env("HOME", &default.dir.path().to_string_lossy());
+    for (k, d) in [("FAKE_SIM_DIR", "sim"), ("FAKE_BROWSER_DIR", "browser"), ("FAKE_EMU_DIR", "emu")] {
+        other.env(k, &default.path(d).to_string_lossy());
+    }
+    let h = temp.aq(&["hold", "browser", "--for", "1s"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    for _ in 0..2 {
+        reconcile(&other);
+    }
+    assert_eq!(default.browsers().len(), 1, "只有默认账本按主人信息收回");
 }

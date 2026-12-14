@@ -1,0 +1,45 @@
+id: shell-spawn
+language: rust
+severity: error
+message: 起子进程经过了 shell
+files:
+  - "**/*.rs"
+ignores:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "**/target/**"
+rule:
+  all:
+    - any:
+        - pattern: Command::new($P)
+        - pattern: $M::Command::new($P)
+        - pattern: $C.arg($X)
+        - pattern: $C.args($A)
+        - all:
+            - kind: token_tree
+            - regex: 'Command::new\s*\(\s*"(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh|fish)"'
+    - any:
+        - has:
+            stopBy: end
+            kind: string_literal
+            regex: '^"(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh|fish)"$'
+        - has:
+            stopBy: end
+            kind: string_literal
+            regex: '^"-[a-z]{0,2}c"$'
+        - regex: 'Command::new\s*\(\s*"(/bin/|/usr/bin/)?(sh|bash|zsh|dash|ksh|fish)"'
+    - not:
+        inside:
+          stopBy: end
+          kind: mod_item
+          has:
+            field: name
+            regex: '^tests?$'
+    - not:
+        inside:
+          stopBy: end
+          kind: function_item
+          follows:
+            kind: attribute_item
+            regex: '^#\[test\]$'

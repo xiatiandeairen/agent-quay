@@ -1,0 +1,21 @@
+id: signal-call
+language: rust
+severity: error
+message: 给进程发信号的调用不在允许清单里
+rule:
+  any:
+    - pattern: killpg($$$)
+    - pattern: kill($$$)
+    - pattern: $P::killpg($$$)
+    - pattern: $P::kill($$$)
+    - all:
+        - any:
+            - pattern: Command::new($K)
+            - pattern: $M::Command::new($K)
+        - has:
+            stopBy: end
+            kind: string_literal
+            regex: '^"(/bin/|/usr/bin/)?(kill|pkill|killall)"$'
+    - all:
+        - kind: token_tree
+        - regex: '\b(killpg|kill)\s*\('

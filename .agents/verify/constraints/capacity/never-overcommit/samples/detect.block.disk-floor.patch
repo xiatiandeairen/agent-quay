@@ -1,0 +1,13 @@
+expect-output: disk floor
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -161,7 +161,7 @@
+ /// 低于磁盘底线时要挡的：重任务（编译一次可写十几 G）和新建 iOS 模拟器、Android 实例。
+ /// 轻任务、真机、浏览器会话写得少，照常放行，免得小任务陪着等人清理磁盘（2026-11-18 曾等 14、30 分钟）。
+ fn writes_much(n: &Need) -> bool {
+-    n.heavy || n.devices.iter().any(|t| cold_boot(*t))
++    n.heavy && n.devices.iter().any(|t| cold_boot(*t))
+ }
+ 
+ /// 给每台真机挑一台：指定了 id 的先占那一台，其余按配置顺序挑空闲的（按请求顺序返回，虚拟设备为 None）。

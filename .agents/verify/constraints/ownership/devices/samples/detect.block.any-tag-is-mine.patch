@@ -1,0 +1,13 @@
+expect-output: never_delete
+diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
+--- a/crates/aq-core/src/devname.rs
++++ b/crates/aq-core/src/devname.rs
+@@ -33,7 +33,7 @@
+         };
+     }
+     match rest.split_once('-') {
+-        Some((tag, tail)) if tag == ledger => hold(tail).map_or(Owner::Other, Owner::Mine),
++        Some((_tag, tail)) => hold(tail).map_or(Owner::Other, Owner::Mine),
+         _ => Owner::Other,
+     }
+ }

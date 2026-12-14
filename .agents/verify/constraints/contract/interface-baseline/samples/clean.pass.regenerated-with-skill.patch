@@ -1,0 +1,45 @@
+diff --git a/docs/interface.txt b/docs/interface.txt
+--- a/docs/interface.txt
++++ b/docs/interface.txt
+@@ -11,7 +11,7 @@
+   status   Show the machine or the given ids; --wait waits until all finish or time runs out; --top shows a live dashboard
+   cancel   Cancel a queued or running execution; for a running one, waits until it has stopped
+   hold     Borrow a set of devices and accounts: aq hold <device>[@<version>][:<model>]... [--account <name>]...
+-  release  Return a whole hold
++  release  Return a whole hold and its devices
+   help     Print this message or the help of the given subcommand(s)
+ 
+ Options:
+@@ -85,7 +85,7 @@
+ 
+ ## aq release --help
+ 
+-Return a whole hold
++Return a whole hold and its devices
+ 
+ Usage: aq release [OPTIONS] <ID>
+ 
+diff --git a/src/cli.rs b/src/cli.rs
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -73,7 +73,7 @@
+         #[arg(long)]
+         human: bool,
+     },
+-    /// Return a whole hold
++    /// Return a whole hold and its devices
+     Release {
+         id: String,
+         #[arg(long)]
+diff --git a/skills/agent-quay/SKILL.md b/skills/agent-quay/SKILL.md
+--- a/skills/agent-quay/SKILL.md
++++ b/skills/agent-quay/SKILL.md
+@@ -44,7 +44,7 @@
+    - xcodebuild 用 `-destination id=<id>`；simctl 用 `<id>`；adb 用 `-s <id>`。
+    - browser：`agent-browser --session <id> ...`，aq 已经把这个会话的 Chrome 开好；desktop：`agent-desktop --session <id> ...`，保持默认无窗口模式。
+    - 模拟器只用这里返回的：要别的版本、机型或再多一台，都用 `aq hold` 借，用完 release；本机原有、不是 aq 建的模拟器不归你用。浏览器会话由 aq 打开和关闭。
+-3. 验证结束立即 `aq release <借用id>`，看到 `released` 才算这一步结束。没还的设备 aq 也会收回（`reclaimed`），那只是兜底，不能代替 release。
++3. 验证结束立即 `aq release <借用id>`（整组设备一起还），看到 `released` 才算这一步结束。没还的设备 aq 也会收回（`reclaimed`），那只是兜底，不能代替 release。
+ 
+ ## 找回和查看
+ 

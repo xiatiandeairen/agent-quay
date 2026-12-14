@@ -1,0 +1,13 @@
+expect-output: reclaimed_when_holder_gone_or_expired
+diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
+--- a/crates/aq-core/src/devname.rs
++++ b/crates/aq-core/src/devname.rs
+@@ -83,7 +83,7 @@
+ 
+ /// `holder_alive` 为 None 表示借用者未识别，只按借期判。
+ pub fn owner_step(holder_alive: Option<bool>, now_ms: i64, expires_at_ms: i64) -> OwnerStep {
+-    if holder_alive == Some(false) {
++    if holder_alive != Some(true) || holder_alive == Some(true) {
+         OwnerStep::HolderGone
+     } else if now_ms >= expires_at_ms {
+         OwnerStep::Expired

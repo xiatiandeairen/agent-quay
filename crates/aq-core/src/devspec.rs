@@ -1,6 +1,6 @@
 //! 设备参数 `<类型>[@<版本>][:<机型>]`：模拟器可以指定系统版本和机型，不写的取默认（iOS 最新版本、配置机型；Android 配置 AVD 的镜像和机型）。
-//! aq 只把写的和默认的组合起来，组合不了就在提交时拒绝，由调用方决定换什么（CASE-HOLD-13～15、CASE-HOLD-19）。
-//! 真机写 `<类型>:<设备 id>` 指定借哪一台，不写的按配置顺序挑空闲的（CASE-HOLD-20）。
+//! aq 只把写的和默认的组合起来，组合不了就在提交时拒绝，由调用方决定换什么。
+//! 真机写 `<类型>:<设备 id>` 指定借哪一台，不写的按配置顺序挑空闲的。
 
 use serde::{Deserialize, Serialize};
 
@@ -98,7 +98,6 @@ mod tests {
         Some(s.into())
     }
 
-    // CASE-HOLD-13
     #[test]
     fn parses_version_and_model() {
         assert_eq!(ok("ios-sim"), (DeviceType::IosSim, None, None));
@@ -109,7 +108,6 @@ mod tests {
         assert_eq!(ok("browser"), (DeviceType::Browser, None, None));
     }
 
-    // CASE-HOLD-15
     #[test]
     fn rejects_bad_forms() {
         let err = |s: &str| parse_device(s).err().unwrap_or_else(|| panic!("{s} should fail"));
@@ -123,7 +121,6 @@ mod tests {
         assert!(err("iphone").contains("unknown device type"));
     }
 
-    // CASE-HOLD-20
     #[test]
     fn real_device_takes_an_id() {
         let id = |s: &str| parse_device(s).map(|(t, sp)| (t, sp.id)).unwrap_or_else(|e| panic!("{s}: {e}"));

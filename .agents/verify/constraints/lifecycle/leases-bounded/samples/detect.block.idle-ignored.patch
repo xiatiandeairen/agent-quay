@@ -1,0 +1,13 @@
+expect-output: idle
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -92,7 +92,7 @@
+     // 只有浏览器、桌面会话的借用探测不到使用，不按闲置收回
+     let probed = s.devices.iter().any(|d| d.hold_id == h.id && d.dtype.usage_probed());
+     let last = p.last_used_at.get(&h.id).copied().unwrap_or(acquired);
+-    (probed && !used && s.now_ms - last >= lim.idle_reclaim_ms).then_some(ReclaimReason::Idle)
++    (probed && !used && false && s.now_ms - last >= lim.idle_reclaim_ms).then_some(ReclaimReason::Idle)
+ }
+ 
+ fn reclaim_holds(s: &Snapshot, p: &Probes, lim: &Limits, out: &mut Vec<Action>) {

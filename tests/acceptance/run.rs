@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use crate::support::*;
 
-// CASE-RUN-2
 #[test]
 fn run_without_command_is_usage() {
     let e = Env::new();
@@ -16,7 +15,6 @@ fn run_without_command_is_usage() {
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 0);
 }
 
-// CASE-RUN-1
 #[test]
 fn true_ok_with_log() {
     let e = Env::new();
@@ -27,7 +25,6 @@ fn true_ok_with_log() {
     assert_eq!(keys, ["id", "status", "log"], "字段不多不少");
 }
 
-// CASE-RUN-1
 #[test]
 fn exit_65_failed() {
     let e = Env::new();
@@ -35,7 +32,6 @@ fn exit_65_failed() {
     assert_eq!((r.code, r.status(), r.one()["exit_code"].as_i64()), (1, "failed", Some(65)));
 }
 
-// CASE-RUN-4
 #[test]
 fn wait0_returns_fast_with_retry_hint() {
     let e = Env::new();
@@ -51,7 +47,6 @@ fn wait0_returns_fast_with_retry_hint() {
     e.aq(&["cancel", &r.id()]);
 }
 
-// CASE-RUN-4
 #[test]
 fn wait_returns_running_then_status_gets_ok() {
     let e = Env::new();
@@ -61,7 +56,6 @@ fn wait_returns_running_then_status_gets_ok() {
     assert_eq!((s.code, s.status()), (0, "ok"));
 }
 
-// CASE-RUN-3
 #[test]
 fn shell_pipeline_is_one_task() {
     let e = Env::new();
@@ -71,7 +65,18 @@ fn shell_pipeline_is_one_task() {
     assert_eq!(log.trim(), "1");
 }
 
-// CASE-RUN-3
+#[test]
+fn shell_syntax_in_argv_is_not_interpreted() {
+    let e = Env::new();
+    let marker = e.work().join("pwned");
+    let m = marker.display();
+    let arg = format!("$(touch {m}); `touch {m}` | && $HOME *");
+    let r = e.aq(&["run", "--", "printf", "%s", &arg]);
+    assert_eq!(r.status(), "ok", "{}", r.stdout);
+    assert_eq!(std::fs::read_to_string(r.one()["log"].as_str().unwrap()).unwrap(), arg, "参数原样交给命令");
+    assert!(!marker.exists(), "参数里的 shell 语法没有被执行");
+}
+
 #[test]
 fn runs_in_calling_directory() {
     let e = Env::new();
@@ -82,7 +87,6 @@ fn runs_in_calling_directory() {
     assert_eq!(std::fs::canonicalize(log.trim()).unwrap(), std::fs::canonicalize(&sub).unwrap());
 }
 
-// CASE-RUN-6
 #[test]
 fn timeout_kills_whole_group() {
     let e = Env::new();
@@ -99,7 +103,6 @@ fn timeout_kills_whole_group() {
     assert!(!marker.exists());
 }
 
-// CASE-CANCEL-1
 #[test]
 fn cancel_queued_never_runs() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -114,7 +117,6 @@ fn cancel_queued_never_runs() {
     assert!(!count.exists(), "被撤销的任务不应执行");
 }
 
-// CASE-CANCEL-2
 #[test]
 fn cancel_running_ends_group() {
     let e = Env::new();
@@ -127,7 +129,6 @@ fn cancel_running_ends_group() {
     assert_eq!(s.status(), "cancelled", "{}", s.stdout);
 }
 
-// CASE-CANCEL-3
 #[test]
 fn cancel_finished_returns_as_is() {
     let e = Env::new();
@@ -136,7 +137,6 @@ fn cancel_finished_returns_as_is() {
     assert_eq!((c.code, c.status()), (0, "ok"));
 }
 
-// CASE-RUN-2
 #[test]
 fn cancel_unknown_is_usage() {
     let e = Env::new();
@@ -144,7 +144,6 @@ fn cancel_unknown_is_usage() {
     assert_eq!((c.code, c.one()["reason"].as_str()), (3, Some("usage")));
 }
 
-// CASE-RUN-1
 #[test]
 fn command_not_found_is_127() {
     let e = Env::new();
@@ -154,7 +153,6 @@ fn command_not_found_is_127() {
     assert!(log.contains("no-such-command-aq"), "{log}");
 }
 
-// CASE-RUN-8
 #[test]
 fn nested_run_executes_directly() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
@@ -165,7 +163,6 @@ fn nested_run_executes_directly() {
     assert_eq!(e.q_i64("SELECT count(*) FROM executions"), 1, "内层不排队、不入库");
 }
 
-// CASE-RUN-4
 #[test]
 fn wait_zero_and_very_long() {
     let e = Env::new();
@@ -175,7 +172,6 @@ fn wait_zero_and_very_long() {
     assert_eq!(r.status(), "ok");
 }
 
-// CASE-RUN-2
 #[test]
 fn status_of_pruned_id_is_usage() {
     let e = Env::new();
@@ -215,7 +211,6 @@ fn transitions_to(e: &Env, id: &str, to: &str) -> usize {
     e.aq_log().lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|v| v["id"] == id && v["to"] == to).count()
 }
 
-// CASE-CANCEL-2, CASE-STATUS-3
 #[test]
 fn cancel_returns_after_group_is_gone() {
     let e = Env::new();
@@ -230,7 +225,6 @@ fn cancel_returns_after_group_is_gone() {
     assert!(!alive(&pid), "cancel 返回时命令进程已结束");
 }
 
-// CASE-CANCEL-5
 #[test]
 fn cancel_waits_through_sigkill_for_term_ignoring_command() {
     let e = Env::new();
@@ -242,7 +236,6 @@ fn cancel_waits_through_sigkill_for_term_ignoring_command() {
     assert!(took >= Duration::from_millis(900) && took < Duration::from_secs(6), "宽限期 1 秒后 SIGKILL：{took:?}");
 }
 
-// CASE-CANCEL-6, CASE-STATUS-3
 #[test]
 fn cancel_gives_up_waiting_with_cancel_requested() {
     let e = Env::new();
@@ -256,7 +249,6 @@ fn cancel_gives_up_waiting_with_cancel_requested() {
     assert_eq!(e.wait_status(&r.id(), 30, &["cancelled"]).status(), "cancelled");
 }
 
-// CASE-CANCEL-7
 #[test]
 fn cancel_racing_natural_exit_reports_real_outcome() {
     let e = Env::new();
@@ -270,7 +262,6 @@ fn cancel_racing_natural_exit_reports_real_outcome() {
     assert_eq!((c.code, c.status()), (0, "ok"), "{}", c.stdout);
 }
 
-// CASE-CANCEL-8
 #[test]
 fn concurrent_cancels_stop_once() {
     let e = Env::new();
@@ -285,7 +276,6 @@ fn concurrent_cancels_stop_once() {
     assert_eq!(transitions_to(&e, &r.id(), "cancelled"), 1, "{}", e.aq_log());
 }
 
-// CASE-CANCEL-9
 #[test]
 fn interrupted_cancel_still_cancels() {
     let e = Env::new();

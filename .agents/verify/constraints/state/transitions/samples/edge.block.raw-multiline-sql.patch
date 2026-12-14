@@ -1,0 +1,14 @@
+expect-output: src/app/sweep.rs
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,9 @@
+     }
+     Ok(())
+ }
++
++fn requeue(c: &aq_store::Conn, id: &str) {
++    let _ = c.execute(r"UPDATE holds
++        SET ended_at = NULL, status = 'waiting'
++        WHERE id = ?1", [id]);
++}

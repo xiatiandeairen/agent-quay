@@ -1,0 +1,9 @@
+expect-output: crates/aq-extra/src/lib.rs
+diff --git a/crates/aq-extra/src/lib.rs b/crates/aq-extra/src/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/aq-extra/src/lib.rs
+@@ -0,0 +1,3 @@
++pub fn stop(pgid: i32) {
++    unsafe { libc::killpg(pgid, 9) };
++}

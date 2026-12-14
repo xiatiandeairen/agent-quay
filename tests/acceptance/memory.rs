@@ -9,7 +9,6 @@ fn waiting_for(e: &Env, id: &str) -> Vec<String> {
     s.one()["waiting_for"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
-// CASE-QUEUE-5
 #[test]
 fn pressure_normal_and_room_admits() {
     let e = Env::new();
@@ -20,7 +19,6 @@ fn pressure_normal_and_room_admits() {
     assert_eq!(h.status(), "held", "{}", h.stdout);
 }
 
-// CASE-QUEUE-5
 #[test]
 fn pressure_or_swapping_blocks_with_reason_until_it_clears() {
     for extra in [json!({"pressure": "warn"}), json!({"pressure": "critical"}), json!({"swapping": true})] {
@@ -41,7 +39,6 @@ fn pressure_or_swapping_blocks_with_reason_until_it_clears() {
     }
 }
 
-// CASE-QUEUE-6
 #[test]
 fn three_simulators_cold_start_one_at_a_time() {
     let e = Env::new();
@@ -65,7 +62,6 @@ fn three_simulators_cold_start_one_at_a_time() {
     assert_eq!(most, 1, "任何时刻最多一台在冷启动");
 }
 
-// CASE-HOLD-12
 #[test]
 fn simulator_count_limit_queues_then_admits_after_release() {
     let e = Env::with_config(&format!("sim_slots = 2\n{DEFAULT_CONFIG}"));
@@ -82,7 +78,6 @@ fn simulator_count_limit_queues_then_admits_after_release() {
     assert!(until(20, || e.aq(&["status", &c.id()]).status() == "held"), "归还一台、删完后放行");
 }
 
-// CASE-QUEUE-7
 #[test]
 fn default_simulator_limit_from_physical_memory() {
     // 不配置 sim_slots：物理内存 16G（覆盖值）→ 2 台
@@ -95,7 +90,6 @@ fn default_simulator_limit_from_physical_memory() {
     assert_eq!(waiting_for(&e, &c.id()), ["sim_slots"]);
 }
 
-// CASE-QUEUE-14
 #[test]
 fn small_measured_task_runs_under_pressure() {
     let e = Env::new();
@@ -113,7 +107,6 @@ fn small_measured_task_runs_under_pressure() {
     assert_eq!(waiting_for(&e, &first.id()), ["mem_pressure"]);
 }
 
-// CASE-QUEUE-5
 #[test]
 fn long_pressure_keeps_queueing_and_explains() {
     let e = Env::new();
@@ -134,7 +127,6 @@ fn long_pressure_keeps_queueing_and_explains() {
     assert!(!e.state().join("mem-pressure-since").exists(), "压力回落后清掉开始时刻");
 }
 
-// CASE-QUEUE-5
 #[test]
 fn pressure_message_reports_only_aqs_own_devices() {
     let e = Env::new();
@@ -154,7 +146,6 @@ fn pressure_message_reports_only_aqs_own_devices() {
     e.set_sys_with(json!({"pressure": "normal"}));
 }
 
-// CASE-QUEUE-7
 #[test]
 fn default_capacity_from_physical_memory() {
     // 不配置 mem：物理内存 36G（覆盖值）→ 容量 27G；要 30G 的模拟器永远放不下

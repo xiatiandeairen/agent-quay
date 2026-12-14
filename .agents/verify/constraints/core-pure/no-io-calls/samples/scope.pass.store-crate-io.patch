@@ -1,0 +1,11 @@
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -155,3 +155,7 @@
+ pub use hold::{delete_device_row, orphan_sim_rows, reject_hold};
+ pub use retention::prune;
+ pub use snapshot::snapshot;
++
++pub fn exists(p: &str) -> bool {
++    std::path::Path::new(p).exists()
++}

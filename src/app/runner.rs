@@ -14,7 +14,7 @@ use super::monitor::{watch, Outcome};
 use super::waited::Waited;
 use super::{check, estimate};
 
-/// 验收用的崩溃注入点（CASE-FAULT-4）：AQ_TEST_CRASH_AT 等于该点名字时 runner 立即异常退出，模拟 kill -9。
+/// 验收用的崩溃注入点：AQ_TEST_CRASH_AT 等于该点名字时 runner 立即异常退出，模拟 kill -9。
 fn crash_point(name: &str) {
     if std::env::var("AQ_TEST_CRASH_AT").is_ok_and(|v| v == name) {
         std::process::abort();
@@ -111,9 +111,9 @@ fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
                 waited.log_admitted(ctx, &e.id);
                 let why = match via {
                     Via::Normal => "admitted".to_string(),
-                    // CASE-QUEUE-14：只在通道起了作用时记，事后据此统计快命令少等了多少
+                    // 只在通道起了作用时记，事后据此统计快命令少等了多少
                     Via::Lane => "admitted via lane (small task, skipped memory pressure and the head's reservation)".to_string(),
-                    // CASE-QUEUE-15：事后按这一行统计单独放行的次数和已等时长
+                    // 事后按这一行统计单独放行的次数和已等时长
                     Via::Alone => format!("admitted_alone after {}s waiting for memory", (ctx.now() - e.submitted_at) / 1000),
                 };
                 ctx.log_transition(&e.id, "queued", "running", &why);

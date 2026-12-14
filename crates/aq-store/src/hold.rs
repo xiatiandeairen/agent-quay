@@ -88,7 +88,7 @@ pub fn accounts(c: &Connection) -> Result<Vec<AccountRow>> {
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// 轮到分配：同一事务写入真机行（device 有值）、模拟器行（device 为空，占住内存）、账号行（CASE-STORE-1）。
+/// 轮到分配：同一事务写入真机行（device 有值）、模拟器行（device 为空，占住内存）、账号行。
 pub fn allocate(c: &Connection, hold_id: &str, devs: &[(DeviceType, Option<String>)], accounts: &[String]) -> Result<()> {
     for (seq, (t, d)) in devs.iter().enumerate() {
         c.execute(
@@ -119,7 +119,7 @@ pub fn clear_allocation(c: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// 模拟器创建失败：rejected，写 ended_at，设备行和账号行全部删除（CASE-STORE-1）。
+/// 模拟器创建失败：rejected，写 ended_at，设备行和账号行全部删除。
 pub fn reject_hold(c: &Connection, id: &str, now: i64) -> Result<bool> {
     let n = c.execute("UPDATE holds SET status = 'rejected', ended_at = ?2 WHERE id = ?1 AND status = 'waiting'", params![id, now])?;
     clear_allocation(c, id)?;
@@ -127,10 +127,16 @@ pub fn reject_hold(c: &Connection, id: &str, now: i64) -> Result<bool> {
 }
 
 /// 归还或收回：held → released/reclaimed；waiting → released。账号行、真机行立即删除；
-/// 模拟器行保留到后台删完（CASE-RECLAIM-1、CASE-STORE-1、CASE-STORE-1）。返回是否真的改了状态（CASE-RECLAIM-7：只有一个生效）。
+/// 模拟器行保留到后台删完。返回是否真的改了状态（：只有一个生效）。
+/// 只收 released（从 held、waiting）和 reclaimed（只从 held），其余是调用方的错，报错不写。
 pub fn end_hold(c: &Connection, id: &str, to: HoldStatus, now: i64) -> Result<bool> {
+    let from = match to {
+        HoldStatus::Released => "'held', 'waiting'",
+        HoldStatus::Reclaimed => "'held'",
+        _ => return Err(StoreError::Sql(format!("end_hold {id}: a hold cannot end as {to}"))),
+    };
     let n = c.execute(
-        "UPDATE holds SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status IN ('held', 'waiting')",
+        &format!("UPDATE holds SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status IN ({from})"),
         params![id, to.as_str(), now],
     )?;
     if n == 0 {

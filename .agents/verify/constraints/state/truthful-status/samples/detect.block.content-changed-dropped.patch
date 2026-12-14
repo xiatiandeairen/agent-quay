@@ -1,0 +1,13 @@
+expect-output: content_changed
+diff --git a/src/app/runner.rs b/src/app/runner.rs
+--- a/src/app/runner.rs
++++ b/src/app/runner.rs
+@@ -138,7 +138,7 @@
+         exit_code: o.exit_code,
+         peak_mem_mb: o.peak_mem_mb,
+         cpu_avg_cores: o.cpu_avg_cores,
+-        content_changed: changed,
++        content_changed: changed && false,
+     };
+     let removed = store.tx(|c| {
+         aq_store::finish(c, &e.id, &f)?;

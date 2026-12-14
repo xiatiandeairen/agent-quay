@@ -1,6 +1,6 @@
 //! iOS 模拟器（xcrun simctl）。借时按指定的版本、机型（不写取最新运行时、配置机型）新建 aq-<账本标识>-<借用id>-<序号> 并启动，还时关机删除。
 //! 删设备时一并删掉它在 ~/Library/Logs/CoreSimulator 下的日志目录。
-//! 验收测试用 AQ_SIMCTL 指向假 simctl 脚本（可注入创建失败，CASE-HOLD-7、CASE-HOLD-7）。
+//! 验收测试用 AQ_SIMCTL 指向假 simctl 脚本（可注入创建失败）。
 //! android-emu 一期未实现：真实记录里没有 Android 用法，借用时返回 device_error。
 
 use std::time::Duration;
@@ -50,7 +50,7 @@ impl SimCtl {
         Ok(l.devicetypes)
     }
 
-    /// 按写的版本、机型（不写的取最新、配置机型）挑运行时，组合不了时说明缺什么（CASE-HOLD-13、CASE-HOLD-14）。
+    /// 按写的版本、机型（不写的取最新、配置机型）挑运行时，组合不了时说明缺什么。
     /// 同一版本有只为单一机型准备的运行时（如 iOS-27-2-iPhone19-4）时，选支持机型最多的通用那个。
     fn pick_runtime(&self, spec: &DeviceSpec) -> Result<String, SpecError> {
         let all = self.ios_runtimes().map_err(SpecError::Tool)?;

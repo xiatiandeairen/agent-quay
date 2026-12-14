@@ -16,7 +16,7 @@ pub struct AgentBrowser {
 }
 
 impl AgentBrowser {
-    /// 比 aq 自己的优先级低时经 `/usr/bin/nice` 启动，它拉起的 Chrome 继承这个优先级（CASE-PROT-3）。
+    /// 比 aq 自己的优先级低时经 `/usr/bin/nice` 启动，它拉起的 Chrome 继承这个优先级。
     /// `nice -n` 是相对值：按目标值减去 aq 当前的 nice，aq 本身已被降过时不会叠加。
     pub fn from_env(nice: i32) -> AgentBrowser {
         let bin = std::env::var("AQ_AGENT_BROWSER").unwrap_or_else(|_| "agent-browser".into());

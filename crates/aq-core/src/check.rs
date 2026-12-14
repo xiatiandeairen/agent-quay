@@ -14,7 +14,7 @@ pub struct Snapshot {
     pub holds: Vec<HoldView>,
     pub devices: Vec<DeviceRow>,
     pub accounts: Vec<AccountRow>,
-    /// 这次检查同一事务里正要提交的 `aq run` 命令（没有时为空）：参数带着借到的设备 id 时提交那一刻就算在用（CASE-RECLAIM-10）。
+    /// 这次检查同一事务里正要提交的 `aq run` 命令（没有时为空）：参数带着借到的设备 id 时提交那一刻就算在用。
     pub submitting: Vec<String>,
 }
 
@@ -45,7 +45,7 @@ pub enum Action {
     /// 等待中的借用 runner 消失 → 先删半成品模拟器和已分配的行，再重新拉起。
     RespawnHold(String),
     Reclaim(String, ReclaimReason),
-    /// 借用此刻在用：把 holds/<id>.used 改成现在（CASE-RECLAIM-4）。
+    /// 借用此刻在用：把 holds/<id>.used 改成现在。
     MarkUsed(String),
 }
 
@@ -74,13 +74,13 @@ fn recover_execs(s: &Snapshot, p: &Probes, out: &mut Vec<Action>) {
     }
 }
 
-/// 这组借用的设备 id 出现在排队、运行中或正要提交的 aq run 参数里（CASE-RECLAIM-10）。
+/// 这组借用的设备 id 出现在排队、运行中或正要提交的 aq run 参数里。
 fn named_by_run(s: &Snapshot, ids: &[&str]) -> bool {
     let live = s.execs.iter().filter(|e| !e.status.is_terminal()).map(|e| e.argv.as_slice());
     std::iter::once(s.submitting.as_slice()).chain(live).any(|argv| ids.iter().any(|id| crate::usage::argv_mentions(argv, id)))
 }
 
-/// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个（CASE-RECLAIM-9）。
+/// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个。
 fn reclaim_reason(h: &HoldView, s: &Snapshot, p: &Probes, lim: &Limits, used: bool) -> Option<ReclaimReason> {
     if !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
         return Some(ReclaimReason::OwnerExit);
@@ -148,7 +148,7 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
 }
 
 /// 排队项：已评估的 queued 执行 + 还没分配的 waiting 借用，按到达时间（同时到达按 id）。
-/// 执行的已等时长从提交时刻算（CASE-QUEUE-15）。
+/// 执行的已等时长从提交时刻算。
 fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
     let mut v: Vec<(i64, Item)> = vec![];
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {

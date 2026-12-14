@@ -1,0 +1,13 @@
+expect-output: cold
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -217,7 +217,7 @@
+     }
+     mem_lacking(n, l, cap, sys, &mut miss);
+     let cold = n.devices.iter().filter(|t| cold_boot(**t)).count() as i64;
+-    if cold > 0 && l.creating > 0 {
++    if cold > 0 && l.creating > 1 {
+         miss.insert(Kind::ColdStart);
+     }
+     if cold > 0 && l.sims + cold > cap.sim_slots {

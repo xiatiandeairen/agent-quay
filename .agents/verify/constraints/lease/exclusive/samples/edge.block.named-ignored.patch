@@ -1,0 +1,18 @@
+expect-output: named phone
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -171,8 +171,11 @@
+     let mut taken: HashSet<String> = HashSet::new();
+     let free = |d: &String, taken: &HashSet<String>| !l.devices.contains(d) && !taken.contains(d) && !n.exclude.contains(d);
+     let named = |i: usize| n.ids.get(i).cloned().flatten();
+-    for (i, _) in n.devices.iter().enumerate().filter(|(_, t)| !t.is_virtual()) {
+-        let Some(d) = named(i) else { continue };
++    for (i, t) in n.devices.iter().enumerate().filter(|(_, t)| !t.is_virtual()) {
++        if named(i).is_none() {
++            continue;
++        }
++        let Some(d) = cap.real_devices(*t).iter().find(|d| free(d, &taken)).cloned() else { continue };
+         if free(&d, &taken) {
+             taken.insert(d.clone());
+             picked[i] = Some(d);

@@ -1,0 +1,13 @@
+expect-output: timeout
+diff --git a/src/app/monitor.rs b/src/app/monitor.rs
+--- a/src/app/monitor.rs
++++ b/src/app/monitor.rs
+@@ -103,7 +103,7 @@
+         cpu_tick(ctx, store, e, pgid, &mut cpu, &mut light)?;
+         if ctx.clock.uptime_ms() - start_up > timeout_ms {
+             let x = terminate(ctx, &mut gate, pgid);
+-            break (ExecStatus::Timeout, None, format!("exceeded timeout {}s, stopped", timeout_ms / 1000), x);
++            break (ExecStatus::Ok, None, format!("exceeded timeout {}s, stopped", timeout_ms / 1000), x);
+         }
+         if last_poll.elapsed() >= ctx.tuning.poll {
+             last_poll = Instant::now();

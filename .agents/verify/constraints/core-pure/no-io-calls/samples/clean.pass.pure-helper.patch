@@ -1,0 +1,11 @@
+diff --git a/crates/aq-core/src/signature.rs b/crates/aq-core/src/signature.rs
+--- a/crates/aq-core/src/signature.rs
++++ b/crates/aq-core/src/signature.rs
+@@ -175,3 +175,7 @@
+         assert_eq!(f(&[]), NO_FAMILY);
+     }
+ }
++
++pub fn ms_to_s(ms: i64) -> i64 {
++    ms / 1000
++}

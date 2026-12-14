@@ -53,7 +53,7 @@ fn probe(ctx: &Ctx, s: &Snapshot, self_id: Option<&str>, guards: &mut HashMap<St
             HoldStatus::Held => {
                 if h.owner != aq_core::model::ProcId::UNKNOWN {
                     p.owner_alive.insert(h.id.clone(), ctx.procs.alive(h.owner));
-                    // 未识别的不核对（CASE-RECLAIM-5）
+                    // 未识别的不核对
                 }
                 if let Some(t) = mtime_ms(&ctx.dirs.used_file(&h.id)) {
                     p.last_used_at.insert(h.id.clone(), t);
@@ -109,7 +109,7 @@ pub fn check_in(ctx: &Ctx, c: &Conn, self_id: Option<&str>) -> AppResult<Checked
     check_submitting(ctx, c, self_id, &[])
 }
 
-/// 同 check_in；`submitting` 是同一事务里正要提交的 aq run 命令，参数带着借到的设备 id 时提交那一刻就算在用（CASE-RECLAIM-10）。
+/// 同 check_in；`submitting` 是同一事务里正要提交的 aq run 命令，参数带着借到的设备 id 时提交那一刻就算在用。
 pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: &[String]) -> AppResult<Checked> {
     let mut snapshot = aq_store::snapshot(c, ctx.now())?;
     snapshot.submitting = submitting.to_vec();

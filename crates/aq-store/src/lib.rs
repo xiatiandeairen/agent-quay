@@ -58,7 +58,7 @@ fn migrations() -> Migrations<'static> {
     Migrations::new(ms.collect())
 }
 
-/// 旧记录的 family：argv 解析不了的记 '?'，迁移不因个别坏记录失败（CASE-STORE-8）。
+/// 旧记录的 family：argv 解析不了的记 '?'，迁移不因个别坏记录失败。
 fn backfill_family(tx: &rusqlite::Transaction<'_>) -> rusqlite_migration::HookResult {
     let rows: Vec<(String, String)> = {
         let mut q = tx.prepare("SELECT id, argv FROM executions WHERE family IS NULL")?;
@@ -112,7 +112,7 @@ impl Store {
         Ok(mode.eq_ignore_ascii_case("wal") && v == SCHEMA_VERSION)
     }
 
-    /// 升级到当前版本：只做加法，旧数据保留（CASE-STORE-6）。迁移在 IMMEDIATE 事务里，多进程同时打开也安全。
+    /// 升级到当前版本：只做加法，旧数据保留。迁移在 IMMEDIATE 事务里，多进程同时打开也安全。
     fn migrate(conn: &mut Connection) -> Result<()> {
         let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if v == SCHEMA_VERSION {

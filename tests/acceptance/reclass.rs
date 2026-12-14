@@ -48,21 +48,20 @@ fn heavy_running(e: &Env) -> i64 {
     e.q_i64("SELECT count(*) FROM executions WHERE status = 'running' AND heavy = 1")
 }
 
-// CASE-EST-10, CASE-EST-11
 #[test]
 fn light_by_history_heavy_now_is_reclassified() {
     let e = env();
     for _ in 0..3 {
         assert_eq!(same_cmd(&e, 0, "30").status(), "ok");
     }
-    // CASE-EST-10：历史 3 次都轻 → 立即放行；约 2 秒后改记重任务，不中止
+    // 历史 3 次都轻 → 立即放行；约 2 秒后改记重任务，不中止
     let r = same_cmd(&e, 4, "0");
     assert!(until(3, || e.aq(&["status", &r.id()]).status() == "running"), "判轻，立即运行");
     assert_eq!(heavy_of(&e, &r.id()), 0);
     assert!(until(4, || heavy_of(&e, &r.id()) == 1), "窗口满后改记重任务");
     assert!(reclassified(&e, &r.id()), "{}", e.aq_log());
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok", "不中止");
-    // CASE-EST-11：最新一次重、之前 3 次轻 → 多数仍轻，再次被纠正；连续两次重之后，提交时就按重任务记账
+    // 最新一次重、之前 3 次轻 → 多数仍轻，再次被纠正；连续两次重之后，提交时就按重任务记账
     let r2 = same_cmd(&e, 4, "30");
     assert_eq!((r2.status(), reclassified(&e, &r2.id())), ("ok", true), "第二次仍判轻，被纠正");
     let r3 = same_cmd(&e, 4, "30");
@@ -70,7 +69,6 @@ fn light_by_history_heavy_now_is_reclassified() {
     assert!(!reclassified(&e, &r3.id()), "一开始就按重任务记账，不需要纠正");
 }
 
-// CASE-EST-11
 #[test]
 fn reclassified_task_blocks_new_heavy_until_slots_free() {
     let e = env();
@@ -91,7 +89,6 @@ fn reclassified_task_blocks_new_heavy_until_slots_free() {
     assert_eq!(e.aq(&["status", &x.id(), "--wait", "30"]).status(), "ok", "X 跑完");
 }
 
-// CASE-EST-10
 #[test]
 fn truly_light_task_runs_when_heavy_slots_full() {
     let e = env();
@@ -106,7 +103,6 @@ fn truly_light_task_runs_when_heavy_slots_full() {
     assert!(!reclassified(&e, &l.id()));
 }
 
-// CASE-EST-10
 #[test]
 fn reclassification_never_reverts() {
     let e = env();
@@ -117,7 +113,6 @@ fn reclassification_never_reverts() {
     assert_eq!(e.aq_log().lines().filter(|l| l.contains(&r.id()) && l.contains("now booked as heavy")).count(), 1);
 }
 
-// CASE-EST-10
 #[test]
 fn short_lived_children_are_measured() {
     let e = env();
@@ -126,17 +121,15 @@ fn short_lived_children_are_measured() {
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
 }
 
-// CASE-EST-10
 #[test]
 fn cpu_in_other_process_group_is_measured() {
-    // xcodebuild 的 SWBBuildService 另开进程组，编译进程都在它下面（CASE-EST-10 实测）
+    // xcodebuild 的 SWBBuildService 另开进程组，编译进程都在它下面（实测）
     let e = env();
     let r = hog(&e, 4, &["--other-group", "--secs", "6"]);
     assert!(until(10, || heavy_of(&e, &r.id()) == 1), "子进程另开进程组也测到：{}", e.aq_log());
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
 }
 
-// CASE-EST-10
 #[test]
 fn memory_in_other_process_group_is_counted() {
     let e = env();

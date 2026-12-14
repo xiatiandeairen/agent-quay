@@ -1,0 +1,13 @@
+expect-output: overdue_head_exec_runs_once
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -306,7 +306,7 @@
+         && it.overdue
+         && l.big == 0
+         && !miss.is_empty()
+-        && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
++        && miss.iter().all(|k| matches!(k, Kind::Mem))
+ }
+ 
+ fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n: &Need, picked: Vec<Option<String>>, via: Via) {

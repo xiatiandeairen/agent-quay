@@ -1,4 +1,4 @@
-//! 快命令通道（CASE-QUEUE-14）和久等的排头单独放行（CASE-QUEUE-15）。
+//! 快命令通道和久等的排头单独放行。
 
 use super::*;
 
@@ -26,7 +26,6 @@ fn small_ex(id: &str, mem: i64) -> Item {
     Item { small: true, ..ex(id, false, mem) }
 }
 
-// CASE-QUEUE-15
 #[test]
 fn overdue_head_short_of_memory_goes_alone_when_only_small_tasks_run() {
     let s = SysSample { pressure: Pressure::Warn, ..sys() };
@@ -39,7 +38,6 @@ fn overdue_head_short_of_memory_goes_alone_when_only_small_tasks_run() {
     assert_eq!(r.waiting_for["next"], vec![Kind::MemPressure]);
 }
 
-// CASE-QUEUE-15
 #[test]
 fn head_not_overdue_or_big_task_running_keeps_waiting() {
     let s = SysSample { pressure: Pressure::Warn, ..sys() };
@@ -50,7 +48,6 @@ fn head_not_overdue_or_big_task_running_keeps_waiting() {
     assert!(r.admitted.is_empty(), "有非小任务在跑不单独放行");
 }
 
-// CASE-QUEUE-15
 #[test]
 fn alone_ignores_book_capacity_but_not_slots_or_disk() {
     // 超过容量（R3）：等满后单独放行
@@ -64,7 +61,6 @@ fn alone_ignores_book_capacity_but_not_slots_or_disk() {
     assert!(admit(&[overdue(ex("d", true, 1_000))], Ledger::default(), &cap(), &low).admitted.is_empty());
 }
 
-// CASE-QUEUE-15
 #[test]
 fn only_the_head_goes_alone_and_holds_never_do() {
     let s = SysSample { pressure: Pressure::Warn, ..sys() };
@@ -74,7 +70,6 @@ fn only_the_head_goes_alone_and_holds_never_do() {
     assert!(admit(&[h], Ledger::default(), &cap(), &s).admitted.is_empty());
 }
 
-// CASE-QUEUE-15
 #[test]
 fn small_tasks_do_not_count_as_big() {
     // 同一轮先放行的小任务不挡单独放行；非小任务挡
@@ -89,7 +84,6 @@ fn small_tasks_do_not_count_as_big() {
     assert!(!small(&Resources { heavy: false, mem_mb: 100 }, None), "预计时长未知不算小");
 }
 
-// CASE-QUEUE-14
 #[test]
 fn small_task_skips_pressure_but_others_wait() {
     let s = SysSample { pressure: Pressure::Warn, ..sys() };
@@ -99,7 +93,6 @@ fn small_task_skips_pressure_but_others_wait() {
     assert_eq!(r.waiting_for["build"], vec![Kind::MemPressure]);
 }
 
-// CASE-QUEUE-14
 #[test]
 fn small_task_not_held_by_head_reservation_or_actual_room() {
     let items = vec![ex("head", false, 29_000), small_ex("s", 300), ex("m", false, 100)];
@@ -111,7 +104,6 @@ fn small_task_not_held_by_head_reservation_or_actual_room() {
     assert_eq!(ids(&r), vec!["s"], "实际余量不足：小任务照常，非小的等");
 }
 
-// CASE-QUEUE-14
 #[test]
 fn small_task_still_bounded_by_book_capacity() {
     let l = Ledger { mem_acct_mb: Capacity::default().mem_mb - 100, ..Ledger::default() };

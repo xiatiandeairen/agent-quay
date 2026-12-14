@@ -1,0 +1,13 @@
+expect-output: interface_matches_baseline
+diff --git a/src/cli.rs b/src/cli.rs
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -73,7 +73,7 @@
+         #[arg(long)]
+         human: bool,
+     },
+-    /// Return a whole hold
++    /// Return a whole hold and its devices
+     Release {
+         id: String,
+         #[arg(long)]

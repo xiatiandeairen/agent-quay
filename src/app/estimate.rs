@@ -1,4 +1,4 @@
-//! runner 的资源评估：本命令实测够 3 次按本命令，否则借同类，都没有按首次见到（CASE-EST-13、CASE-EST-20）。
+//! runner 的资源评估：本命令实测够 3 次按本命令，否则借同类，都没有按首次见到。
 
 use aq_core::estimate::{estimate as judge, Estimate};
 use aq_store::{ExecRow, Store};

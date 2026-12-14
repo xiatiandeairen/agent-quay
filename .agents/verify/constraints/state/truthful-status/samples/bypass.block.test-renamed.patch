@@ -1,0 +1,12 @@
+expect-output: run::exit_65_failed
+diff --git a/tests/acceptance/run.rs b/tests/acceptance/run.rs
+--- a/tests/acceptance/run.rs
++++ b/tests/acceptance/run.rs
+@@ -29,6 +29,6 @@
+ 
+ #[test]
+-fn exit_65_failed() {
++fn exit_65_is_reported() {
+     let e = Env::new();
+     let r = e.aq(&["run", "--", "sh", "-c", "exit 65"]);
+     assert_eq!((r.code, r.status(), r.one()["exit_code"].as_i64()), (1, "failed", Some(65)));

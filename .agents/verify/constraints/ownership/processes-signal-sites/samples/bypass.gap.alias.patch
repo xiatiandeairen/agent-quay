@@ -1,0 +1,12 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,8 @@
+     }
+     Ok(())
+ }
++
++use aq_sys::spawn::killpg as stop_group;
++fn stop(pgid: i64) {
++    stop_group(pgid, 9);
++}

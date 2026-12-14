@@ -1,0 +1,13 @@
+expect-output: lent twice
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -169,7 +169,7 @@
+ fn pick_real(n: &Need, l: &Ledger, cap: &Capacity, miss: &mut BTreeSet<Kind>) -> Vec<Option<String>> {
+     let mut picked: Vec<Option<String>> = vec![None; n.devices.len()];
+     let mut taken: HashSet<String> = HashSet::new();
+-    let free = |d: &String, taken: &HashSet<String>| !l.devices.contains(d) && !taken.contains(d) && !n.exclude.contains(d);
++    let free = |d: &String, taken: &HashSet<String>| !taken.contains(d) && !n.exclude.contains(d);
+     let named = |i: usize| n.ids.get(i).cloned().flatten();
+     for (i, _) in n.devices.iter().enumerate().filter(|(_, t)| !t.is_virtual()) {
+         let Some(d) = named(i) else { continue };

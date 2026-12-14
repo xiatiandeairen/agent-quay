@@ -1,0 +1,10 @@
+rule: "aq-core 的非测试代码不调用文件、网络、时间、进程、线程、环境变量、标准输入输出的 API，也不写 unsafe；清单见本目录 clippy.toml"
+why: "AGENTS.md 硬约束「aq-core 不做 IO、不读时间、不起进程，要用就加 ports 里的 trait，由 aq-sys 实现」：放行和收回的判断全在 aq-core，靠它纯才能用属性测试和单元测试把这些规则测透（capacity/never-overcommit、lease/exclusive 等都依赖这一点）"
+type: lint
+command: python3 -I .agents/verify/constraints/core-pure/no-io-calls/check.py
+setup: 装有 clippy（rustup component add clippy）；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动没碰 crates/aq-core/
+update_when: aq-core 拆分或改名；ports 之外确需新的纯计算 API 被误列进清单
+gaps:
+  - 清单之外的 IO 入口（如 std::fs::remove_dir、std::os::unix::fs 的扩展方法、第三方 crate 的 IO 函数）：靠 core-pure/no-io-deps 卡住引进带 IO 的 crate，std 里少见的入口按需补进清单
+  - 用 .cargo/config.toml 换掉 rustc 包装、伪造 clippy 输出：检查不防

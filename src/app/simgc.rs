@@ -1,7 +1,7 @@
 //! 模拟器后台删除与按名字对账。
 //! 已结束借用的模拟器行：关机删除后再删行，删完它占的内存才算释放。
 //! 每 10 分钟列出本账本的模拟器、实例和浏览器会话（名字带本账本标识，见 aq-core devname），对应借用已不是 waiting/held 的就删掉；
-//! 别的账本的设备不按借用记录删（CASE-HOLD-9）；默认账本只删别的账本连续闲置到阈值的 iOS 模拟器（CASE-RECLAIM-15，见 foreign）。
+//! 别的账本的设备不按借用记录删；默认账本按主人信息和闲置收回别的账本的设备（见 foreign）。
 //! 同一时刻只有一个清理进程（锁 simgc）。
 
 use std::collections::HashSet;
@@ -57,8 +57,8 @@ pub fn run(ctx: &Ctx, store: &mut Store) -> AppResult<()> {
     Ok(())
 }
 
-/// 日志里怎么称呼这类设备（CASE-RECLAIM-1）。
-fn device_noun(t: DeviceType) -> &'static str {
+/// 日志里怎么称呼这类设备。
+pub fn device_noun(t: DeviceType) -> &'static str {
     match t {
         DeviceType::IosSim => "simulator",
         DeviceType::AndroidEmu => "Android emulator",
@@ -83,8 +83,8 @@ fn reconcile(ctx: &Ctx, store: &mut Store, t: DeviceType, sim: &dyn Simulator) -
             ctx.log_note(&hold_id, &format!("sweep: deleting leftover {} {name}", device_noun(t)));
         }
     }
-    if t == DeviceType::IosSim && ctx.default_ledger {
-        super::foreign::sweep(ctx, store, sim, &list)?;
+    if ctx.default_ledger {
+        super::foreign::sweep(ctx, store, t, sim, &list)?;
     }
     Ok(())
 }

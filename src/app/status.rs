@@ -98,7 +98,7 @@ fn pressure_note(ctx: &Ctx, store: &Store) -> AppResult<view::PressureNote> {
     Ok(view::PressureNote { for_s: since, warn_after_s, aq_share })
 }
 
-/// 压力说明里 aq 自己那部分：借出中的设备（预订内存、借了多久、上次在用）和已归还还没删完的设备（CASE-QUEUE-5）。
+/// 压力说明里 aq 自己那部分：借出中的设备（预订内存、借了多久、上次在用）和已归还还没删完的设备。
 fn aq_share(ctx: &Ctx, store: &Store) -> AppResult<String> {
     let c = store.conn();
     let (now, cap, devs) = (ctx.now(), &ctx.config.cap, aq_store::devices(c)?);
@@ -142,7 +142,7 @@ fn types_text(types: &[DeviceType]) -> String {
     seen.iter().map(|(t, n)| format!("{n} {}", t.as_str())).collect::<Vec<_>>().join(", ")
 }
 
-/// held 的借用里已经不存在的虚拟设备（被外部删掉、模拟器服务被重置）。借用状态不变，由调用方决定归还重借（CASE-HOLD-11）。
+/// held 的借用里已经不存在的虚拟设备（被外部删掉、模拟器服务被重置）。借用状态不变，由调用方决定归还重借。
 /// 列不出设备（工具没装、超时）时判不了，当作都在。desktop 只是会话名，没有实体可查。
 fn missing_devices(ctx: &Ctx, store: &Store, hold_id: &str) -> AppResult<Vec<String>> {
     let mine: Vec<(DeviceType, String)> = aq_store::devices(store.conn())?
@@ -166,7 +166,7 @@ fn missing_devices(ctx: &Ctx, store: &Store, hold_id: &str) -> AppResult<Vec<Str
     Ok(gone)
 }
 
-/// 带 id：逐个查；带 --wait 每隔 poll 查一次，直到全部结束或到期。退出码按优先级取最需要处理的（CASE-STATUS-2）。
+/// 带 id：逐个查；带 --wait 每隔 poll 查一次，直到全部结束或到期。退出码按优先级取最需要处理的。
 pub fn by_ids(ctx: &Ctx, store: &mut Store, ids: &[String], wait_s: Option<u64>) -> AppResult<(Vec<Value>, i32)> {
     let mut waiting = check::check(ctx, store)?.plan.admit;
     let deadline = Instant::now() + Duration::from_secs(wait_s.unwrap_or(0));

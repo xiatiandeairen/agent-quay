@@ -7,6 +7,7 @@ mod estimate;
 mod faults;
 mod fingerprint;
 mod hold;
+mod interface;
 mod inuse;
 mod lang;
 mod ledgers;

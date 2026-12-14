@@ -10,7 +10,6 @@ fn log_text(e: &Env, r: &Res) -> String {
 
 const SHOW_NICE: &str = "ps -o nice= -p $$; sh -c 'ps -o nice= -p $$'";
 
-// CASE-PROT-1
 #[test]
 fn command_and_children_run_at_nice_10() {
     let e = Env::new();
@@ -20,7 +19,6 @@ fn command_and_children_run_at_nice_10() {
     assert_eq!(v, vec!["10", "10"], "命令和它的子进程都是 nice 10");
 }
 
-// CASE-PROT-2
 #[test]
 fn nice_config_zero_and_out_of_range() {
     let e = Env::with_config(&format!("nice = 0\n{DEFAULT_CONFIG}"));
@@ -33,7 +31,6 @@ fn nice_config_zero_and_out_of_range() {
     assert!(bad.one()["message"].as_str().unwrap_or("").contains("nice"), "{}", bad.stdout);
 }
 
-// CASE-PROT-3
 #[test]
 fn emulator_and_browser_run_at_configured_nice() {
     let e = Env::new();

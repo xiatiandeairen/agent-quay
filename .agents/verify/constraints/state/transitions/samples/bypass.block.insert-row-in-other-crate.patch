@@ -1,0 +1,10 @@
+expect-output: crates/aq-sys/src/dirs.rs
+diff --git a/crates/aq-sys/src/dirs.rs b/crates/aq-sys/src/dirs.rs
+--- a/crates/aq-sys/src/dirs.rs
++++ b/crates/aq-sys/src/dirs.rs
+@@ -78,3 +78,5 @@
+ fn unwritable(p: &Path, e: &std::io::Error) -> String {
+     format!("state directory is not writable: {} ({e}). In a sandbox, add this directory to the writable paths", p.display())
+ }
++
++pub const SEED: &str = "insert into executions (id, status) values ('x', 'ok')";

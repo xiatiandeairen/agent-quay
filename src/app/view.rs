@@ -38,7 +38,7 @@ pub fn exec_json(ctx: &Ctx, e: &ExecRow, soonest_free_s: Option<i64>) -> Value {
     Value::Object(m)
 }
 
-/// `expires_in_s`：held 时距借期到还有多少秒（CASE-RECLAIM-9），其余状态不用。
+/// `expires_in_s`：held 时距借期到还有多少秒，其余状态不用。
 pub fn hold_json(h: &HoldRow, devices: &[(String, String)], expires_in_s: Option<i64>) -> Value {
     let mut m = Map::new();
     m.insert("id".into(), json!(h.id));
@@ -67,14 +67,14 @@ pub fn hold_json(h: &HoldRow, devices: &[(String, String)], expires_in_s: Option
 }
 
 /// 内存压力已持续多少秒（没有压力时为 None），以及超过多久要加说明。
-/// `aq_share`：aq 自己占着的设备，一句话；只有 aq 自己能说清的部分，aq 以外的由 agent 自己去查（CASE-QUEUE-5）。
+/// `aq_share`：aq 自己占着的设备，一句话；只有 aq 自己能说清的部分，aq 以外的由 agent 自己去查。
 pub struct PressureNote {
     pub for_s: Option<i64>,
     pub warn_after_s: i64,
     pub aq_share: String,
 }
 
-/// 排队、等待中的对象加上 `waiting_for`：在等哪类资源（CASE-QUEUE-5、CASE-QUEUE-6、CASE-HOLD-12）。
+/// 排队、等待中的对象加上 `waiting_for`：在等哪类资源。
 /// 在等内存压力回落时另加 `mem_pressure_s`（已持续多久）；超过上限再加 `message`，仍然排队、不失败。
 pub fn annotate_waiting(v: &mut Value, adm: &aq_core::admit::AdmitResult, p: &PressureNote) {
     let pending = matches!(v["status"].as_str(), Some("queued" | "waiting"));
@@ -84,7 +84,7 @@ pub fn annotate_waiting(v: &mut Value, adm: &aq_core::admit::AdmitResult, p: &Pr
         return;
     }
     v["waiting_for"] = json!(kinds.iter().map(|k| k.code()).collect::<Vec<_>>());
-    // 只因排头预留没放行：告诉调用方是谁挡的，不必去猜或读源码（CASE-QUEUE-3）
+    // 只因排头预留没放行：告诉调用方是谁挡的，不必去猜或读源码
     if let Some(head) = adm.blocked_by.get(&id) {
         v["blocked_by"] = json!(head);
     }
@@ -105,7 +105,7 @@ pub fn annotate_waiting(v: &mut Value, adm: &aq_core::admit::AdmitResult, p: &Pr
     }
 }
 
-/// 磁盘低于底线时给 agent 转告用户的话（CASE-QUEUE-8）。
+/// 磁盘低于底线时给 agent 转告用户的话。
 pub fn disk_full_message(g: &aq_core::admit::DiskGap) -> String {
     format!(
         "Disk is below the reserve: {} GB free, {} GB kept in reserve, {} GB short. Builds and new simulators wait until someone frees up disk space; \
@@ -125,7 +125,7 @@ pub fn rejected(reason: &str, message: &str) -> Value {
     json!({"status": "rejected", "reason": reason, "message": message})
 }
 
-/// 真机判定拒绝：device_unavailable 带每台不可用的原因；有已连接但未声明的设备时带上它们和可粘贴的配置片段（CASE-DEV-2、CASE-DEV-3）。
+/// 真机判定拒绝：device_unavailable 带每台不可用的原因；有已连接但未声明的设备时带上它们和可粘贴的配置片段。
 pub fn rejected_devices(reason: &str, message: &str, v: &aq_core::devices::Verdict) -> Value {
     let mut o = rejected(reason, message);
     if reason == "device_unavailable" {

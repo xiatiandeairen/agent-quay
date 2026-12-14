@@ -1,0 +1,12 @@
+expect-output: overdue_head_exec_runs_once
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -305,6 +305,7 @@
+     matches!(it.demand, Demand::Exec(_))
+         && it.overdue
+         && l.big == 0
++        && l.mem_acct_mb == 0
+         && !miss.is_empty()
+         && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
+ }

@@ -1,7 +1,7 @@
 //! 命令签名与评估键。
 
 /// 去掉每次都会变的部分（绝对路径、临时目录、设备 id、长数字），让本质相同的命令共用实测。
-/// 被执行的程序或脚本是绝对路径时保留文件名（`<路径>/build.sh`）：不同脚本不共用实测（CASE-EST-7）。
+/// 被执行的程序或脚本是绝对路径时保留文件名（`<路径>/build.sh`）：不同脚本不共用实测。
 pub fn signature(argv: &[String]) -> String {
     let progs = program_positions(argv);
     argv.iter()
@@ -86,7 +86,7 @@ pub const NO_FAMILY: &str = "?";
 const WITH_SUB: [&str; 15] =
     ["cargo", "swift", "npm", "npx", "pnpm", "gradle", "gradlew", "just", "make", "python3", "python", "bash", "sh", "uv", "node"];
 
-/// 同类归一（CASE-EST-20）：命令第一次出现时借同类的实测估内存。全机共用，不分仓库。
+/// 同类归一：命令第一次出现时借同类的实测估内存。全机共用，不分仓库。
 /// 去掉 `VAR=值`、`env`、`agb`/`agbx` 包装后取「工具 + 第一个非选项参数」；xcodebuild 按参数里有没有 test、build 归三类。
 /// 规则与 2026-12 调度模拟（aq-audit/sim/common.py `family`）一致，模拟结论依赖它，改动要重跑模拟。
 pub fn family(argv: &[String]) -> String {
@@ -130,7 +130,6 @@ mod tests {
         s.iter().map(|x| x.to_string()).collect()
     }
 
-    // CASE-EST-7
     #[test]
     fn signature_strips_volatile_parts() {
         let a = v(&["xcodebuild", "-scheme", "App", "-derivedDataPath", "/private/tmp/s1/dd", "build"]);
@@ -142,7 +141,6 @@ mod tests {
         assert_ne!(signature(&v(&["-scheme", "App"])), signature(&v(&["-scheme", "Demo"])));
     }
 
-    // CASE-EST-7
     #[test]
     fn script_name_kept_in_signature() {
         let run = |s: &str| v(&[&format!("/private/tmp/s1/scratchpad/{s}"), "Debug", "/private/tmp/s1/dd"]);
@@ -156,7 +154,6 @@ mod tests {
         assert_eq!(signature(&v(&["xcodebuild", "-derivedDataPath", "/tmp/dd"])), "xcodebuild -derivedDataPath <路径>");
     }
 
-    // CASE-EST-20
     #[test]
     fn family_groups_by_tool_and_subcommand() {
         let f = |s: &[&str]| family(&v(s));

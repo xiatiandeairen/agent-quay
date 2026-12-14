@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -85,7 +85,7 @@
+ }
+ 
+ /// 小任务的记账内存上限。1G 是假设：模拟里 16G 机器在这组值下饿死、卡死都是 0；按上线后 aq.log 复核。
+-pub const SMALL_MEM_MB: i64 = 1024;
++pub const SMALL_MEM_MB: i64 = 2048;
+ /// 小任务的预计时长上限（秒），与上一条同为假设。
+ pub const SMALL_EST_S: i64 = 60;
+ 

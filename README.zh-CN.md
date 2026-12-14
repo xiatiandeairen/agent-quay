@@ -264,8 +264,8 @@ aq 在本机运行，不上报任何数据，自己不发任何网络请求；�
 
 欢迎提 issue 和 pull request。提交改动前：
 
-- 运行 `just check`：格式、clippy、测试、文件大小限制和用例表核对必须全部通过。
-- 新行为先在 [`docs/cases.md`](docs/cases.md) 加一行，再在守它的测试上方标上对应的 `CASE-*` 编号。
+- 运行 `just check`：格式、clippy、测试和文件大小限制必须全部通过。
+- 要长期守住的行为由 [`.agents/verify/constraints/`](.agents/verify/constraints/) 里的规则把关；只有真设备、真会话才验得了的，见 [`docs/drills.md`](docs/drills.md)。
 - 读 [`AGENTS.md`](AGENTS.md)，了解 aq 管什么、不管什么，以及硬约束。
 
 ## 许可证

@@ -1,4 +1,4 @@
-//! status --top：给演示和旁观者看的英文仪表盘（CASE-STATUS-6）。终端里每 0.5 秒原地重画，Ctrl-C 退出；
+//! status --top：给演示和旁观者看的英文仪表盘。终端里每 0.5 秒原地重画，Ctrl-C 退出；
 //! 输出不是终端时只画一帧。占用比例取自 status::summary，和 aq status 的 JSON 同源。
 
 use std::collections::HashMap;
@@ -259,7 +259,6 @@ mod tests {
         }
     }
 
-    // CASE-STATUS-6
     #[test]
     fn frame_shows_gauges_and_one_row_per_object() {
         let s = render(&frame(), 120, false);
@@ -272,7 +271,6 @@ mod tests {
         assert!(s.contains("hd_56b2qw") && s.contains("ios-sim 770B7751") && s.contains("owner pid 3746"), "{s}");
     }
 
-    // CASE-STATUS-6
     #[test]
     fn narrow_terminal_stacks_gauges_and_fits_width() {
         let mut f = frame();
@@ -286,7 +284,6 @@ mod tests {
         assert!(e.contains("no tasks") && e.contains("nothing borrowed"), "{e}");
     }
 
-    // CASE-STATUS-6
     #[test]
     fn color_marks_status_and_high_usage() {
         let s = render(&frame(), 120, true);

@@ -1,0 +1,13 @@
+expect-output: simulators
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -220,7 +220,7 @@
+     if cold > 0 && l.creating > 0 {
+         miss.insert(Kind::ColdStart);
+     }
+-    if cold > 0 && l.sims + cold > cap.sim_slots {
++    if cold > 0 && l.sims + cold > cap.sim_slots + 1 {
+         miss.insert(Kind::SimSlots);
+     }
+     if writes_much(n) && sys.disk_free_mb < cap.disk_floor_mb {

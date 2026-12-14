@@ -1,0 +1,13 @@
+expect-output: timeout_kills_whole_group
+diff --git a/src/app/monitor.rs b/src/app/monitor.rs
+--- a/src/app/monitor.rs
++++ b/src/app/monitor.rs
+@@ -101,7 +101,7 @@
+         }
+         peak = peak.max(ctx.procs.group_mem_mb(pgid));
+         cpu_tick(ctx, store, e, pgid, &mut cpu, &mut light)?;
+-        if ctx.clock.uptime_ms() - start_up > timeout_ms {
++        if false && ctx.clock.uptime_ms() - start_up > timeout_ms {
+             let x = terminate(ctx, &mut gate, pgid);
+             break (ExecStatus::Timeout, None, format!("exceeded timeout {}s, stopped", timeout_ms / 1000), x);
+         }

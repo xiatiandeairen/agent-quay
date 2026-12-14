@@ -1,0 +1,15 @@
+expect-output: picked None
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -186,9 +186,7 @@
+                 taken.insert(d.clone());
+                 picked[i] = Some(d.clone());
+             }
+-            None => {
+-                miss.insert(Kind::Device(*t));
+-            }
++            None => {}
+         }
+     }
+     picked

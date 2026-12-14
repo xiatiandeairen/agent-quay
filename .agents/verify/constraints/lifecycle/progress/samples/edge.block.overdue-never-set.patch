@@ -1,0 +1,13 @@
+expect-output: over_capacity_queues_then_runs_alone
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -153,7 +153,7 @@
+     let mut v: Vec<(i64, Item)> = vec![];
+     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
+         if let Some(r) = e.res {
+-            let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
++            let overdue = false && s.now_ms - e.submitted_at >= lim.alone_after_ms;
+             v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue }));
+         }
+     }

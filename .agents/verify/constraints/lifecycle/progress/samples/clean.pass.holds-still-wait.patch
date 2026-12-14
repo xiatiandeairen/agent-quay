@@ -1,0 +1,13 @@
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -302,7 +302,8 @@
+ /// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行。
+ /// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
+ fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
+-    matches!(it.demand, Demand::Exec(_))
++    let is_exec = matches!(it.demand, Demand::Exec(_));
++    is_exec
+         && it.overdue
+         && l.big == 0
+         && !miss.is_empty()

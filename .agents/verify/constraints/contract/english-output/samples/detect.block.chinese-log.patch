@@ -1,0 +1,13 @@
+expect-output: log_of_a_full_lifecycle_is_english
+diff --git a/src/app/run.rs b/src/app/run.rs
+--- a/src/app/run.rs
++++ b/src/app/run.rs
+@@ -67,7 +67,7 @@
+         let lock = lock.ok_or_else(|| AppError::Fatal(format!("lock of the new execution is taken: {id}")))?;
+         Ok::<_, AppError>((id, lock))
+     })?;
+-    ctx.log_transition(&id, "", "queued", "submitted");
++    ctx.log_transition(&id, "", "queued", "已提交");
+     let fd = inheritable(&lock).map_err(AppError::Fatal)?;
+     spawn::runner(ctx, &id, fd)?;
+     Ok(id)

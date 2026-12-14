@@ -56,7 +56,6 @@ fn parses_profiles_with_tags_and_spaces() {
     assert_eq!(p[4], Profile { id: "wearos_rect".into(), kind: "wear" });
 }
 
-// CASE-HOLD-16, CASE-HOLD-19
 #[test]
 fn defaults_come_from_the_configured_avd() {
     let p = run(None, None).unwrap();
@@ -70,14 +69,12 @@ fn defaults_come_from_the_configured_avd() {
     assert_eq!(p.device, "Nexus 5X");
 }
 
-// CASE-HOLD-19
 #[test]
 fn version_picks_a_runnable_image_preferring_google_apis() {
     let p = run(Some("37.0"), None).unwrap();
     assert_eq!((p.image.tag.as_str(), p.device.as_str(), p.ram.as_str()), ("google_apis", "pixel_6", "4096M"));
 }
 
-// CASE-HOLD-14
 #[test]
 fn unfit_combinations_say_what_is_missing() {
     let e = run(Some("34"), None).unwrap_err();

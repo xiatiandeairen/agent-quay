@@ -1,0 +1,13 @@
+expect-output: legacy
+diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
+--- a/crates/aq-core/src/devname.rs
++++ b/crates/aq-core/src/devname.rs
+@@ -28,7 +28,7 @@
+     let hold = |s: &str| s.rsplit_once('-').map(|(h, _)| h.to_string()).filter(|h| h.starts_with("hd_"));
+     if rest.starts_with("hd_") {
+         return match hold(rest) {
+-            Some(h) if legacy => Owner::Mine(h),
++            Some(h) => Owner::Mine(h),
+             _ => Owner::Other,
+         };
+     }

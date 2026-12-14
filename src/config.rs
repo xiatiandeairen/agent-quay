@@ -13,9 +13,9 @@ pub struct Config {
     pub cap: Capacity,
     /// 借 ios-sim 不写 `:<机型>` 时用的机型。
     pub ios_sim_model: String,
-    /// 借 android-emu 时默认的镜像、机型、内存从这个 AVD 读；aq 每次新建自己的 AVD，不启动它（CASE-HOLD-16）。
+    /// 借 android-emu 时默认的镜像、机型、内存从这个 AVD 读；aq 每次新建自己的 AVD，不启动它。
     pub android_avd: String,
-    /// aq 启动的命令、Android 模拟器、浏览器会话的 nice 值：0～20，默认 10，0 不降（CASE-PROT-1～3）。
+    /// aq 启动的命令、Android 模拟器、浏览器会话的 nice 值：0～20，默认 10，0 不降。
     pub nice: i32,
 }
 
@@ -86,7 +86,7 @@ fn size(v: &Option<String>, default: i64, key: &str) -> Result<i64, String> {
 }
 
 impl Config {
-    /// `physical_mb`：本机物理内存，没配置 `mem` 时据此推出容量（CASE-QUEUE-7）。
+    /// `physical_mb`：本机物理内存，没配置 `mem` 时据此推出容量。
     pub fn load(path: &Path, physical_mb: i64) -> Result<Config, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
@@ -161,7 +161,6 @@ mem = "1.5G"
         assert_eq!(c.cap.browser_mem_mb, 1536);
     }
 
-    // CASE-STATUS-5
     #[test]
     fn unknown_key_reports_line() {
         let e = Config::parse_for("heavy_slots = 2\nheavy_slot = 3\n", 0).unwrap_err();
@@ -175,7 +174,6 @@ mem = "1.5G"
         assert_eq!(Config::parse_for("", 0).unwrap().cap, Capacity::default());
     }
 
-    // CASE-QUEUE-7
     #[test]
     fn default_memory_from_physical() {
         assert_eq!(Config::parse_for("", 36 * 1024).unwrap().cap.mem_mb, 27 * 1024, "36G 的 3/4");
@@ -184,7 +182,6 @@ mem = "1.5G"
         assert_eq!(Config::parse_for("", 0).unwrap().cap.mem_mb, 28 * 1024, "读不到物理内存退回 28G");
     }
 
-    // CASE-QUEUE-7
     #[test]
     fn default_sim_slots_from_physical() {
         let slots = |text: &str, phys: i64| Config::parse_for(text, phys).unwrap().cap.sim_slots;

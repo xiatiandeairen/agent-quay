@@ -1,0 +1,10 @@
+expect-output: src/app/sweep.rs
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,5 @@
+     }
+     Ok(())
+ }
++
++const Q: &str = "UPDATE main.\"executions\" SET \"status\" = 'queued' WHERE id = ?1";

@@ -1,0 +1,13 @@
+expect-output: etcetera
+diff --git a/crates/aq-core/Cargo.toml b/crates/aq-core/Cargo.toml
+--- a/crates/aq-core/Cargo.toml
++++ b/crates/aq-core/Cargo.toml
+@@ -13,5 +13,8 @@
+ serde = { version = "1.0.229", features = ["derive"] }
+ serde_json = "1.0.154"
+ 
++[build-dependencies]
++etcetera = "0.11.0"
++
+ [dev-dependencies]
+ proptest = "1.12.0"

@@ -1,0 +1,50 @@
+# 规则 core-pure/no-io-calls 用的 clippy 配置：check.py 用 CLIPPY_CONF_DIR 指到这里，只看下面三类禁用和 unsafe_code。
+# aq-core 只做判断：不做 IO、不读时间、不起进程、不读环境（AGENTS.md 硬约束）。要用就加 ports 里的 trait，由 aq-sys 实现。
+# 放在规则目录而不是 crates/aq-core/：改代码时改不到它，删掉或清空 crate 里的配置绕不过去。
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "aq-core 不做 IO" },
+    { path = "std::fs::OpenOptions", reason = "aq-core 不做 IO" },
+    { path = "std::process::Command", reason = "aq-core 不起进程" },
+    { path = "std::time::Instant", reason = "aq-core 不读时间，用 Snapshot.now_ms" },
+    { path = "std::time::SystemTime", reason = "aq-core 不读时间，用 Snapshot.now_ms" },
+    { path = "std::net::TcpStream", reason = "aq-core 不做 IO" },
+    { path = "std::net::TcpListener", reason = "aq-core 不做 IO" },
+    { path = "std::net::UdpSocket", reason = "aq-core 不做 IO" },
+    { path = "std::os::unix::net::UnixStream", reason = "aq-core 不做 IO" },
+    { path = "std::os::unix::net::UnixListener", reason = "aq-core 不做 IO" },
+]
+disallowed-methods = [
+    { path = "std::fs::read", reason = "aq-core 不做 IO" },
+    { path = "std::fs::read_to_string", reason = "aq-core 不做 IO" },
+    { path = "std::fs::write", reason = "aq-core 不做 IO" },
+    { path = "std::fs::read_dir", reason = "aq-core 不做 IO" },
+    { path = "std::fs::metadata", reason = "aq-core 不做 IO" },
+    { path = "std::fs::create_dir_all", reason = "aq-core 不做 IO" },
+    { path = "std::fs::remove_file", reason = "aq-core 不做 IO" },
+    { path = "std::fs::remove_dir_all", reason = "aq-core 不做 IO" },
+    { path = "std::fs::rename", reason = "aq-core 不做 IO" },
+    { path = "std::fs::copy", reason = "aq-core 不做 IO" },
+    { path = "std::path::Path::exists", reason = "aq-core 不做 IO" },
+    { path = "std::path::Path::is_file", reason = "aq-core 不做 IO" },
+    { path = "std::path::Path::is_dir", reason = "aq-core 不做 IO" },
+    { path = "std::path::Path::metadata", reason = "aq-core 不做 IO" },
+    { path = "std::env::var", reason = "aq-core 不读环境" },
+    { path = "std::env::var_os", reason = "aq-core 不读环境" },
+    { path = "std::env::vars", reason = "aq-core 不读环境" },
+    { path = "std::env::args", reason = "aq-core 不读环境" },
+    { path = "std::env::current_dir", reason = "aq-core 不读环境" },
+    { path = "std::env::home_dir", reason = "aq-core 不读环境" },
+    { path = "std::thread::spawn", reason = "aq-core 不起线程" },
+    { path = "std::thread::sleep", reason = "aq-core 不读时间" },
+    { path = "std::io::stdin", reason = "aq-core 不做 IO" },
+    { path = "std::io::stdout", reason = "aq-core 不做 IO" },
+    { path = "std::io::stderr", reason = "aq-core 不做 IO" },
+]
+disallowed-macros = [
+    { path = "std::println", reason = "aq-core 不做 IO" },
+    { path = "std::eprintln", reason = "aq-core 不做 IO" },
+    { path = "std::print", reason = "aq-core 不做 IO" },
+    { path = "std::eprint", reason = "aq-core 不做 IO" },
+    { path = "std::dbg", reason = "aq-core 不做 IO" },
+]

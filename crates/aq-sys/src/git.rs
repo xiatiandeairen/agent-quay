@@ -69,7 +69,7 @@ fn submodules(cx: &Ctx, top: &Path, h: &mut blake3::Hasher) -> Result<bool, Stri
         let mut parts = line[1..].split_whitespace();
         let (Some(_sha), Some(path)) = (parts.next(), parts.next()) else { continue };
         if flag == '-' {
-            continue; // 未初始化（CASE-REUSE-6）：没有工作区内容可算
+            continue; // 未初始化：没有工作区内容可算
         }
         let dir = top.join(path);
         let head = cx.git(&dir, &["rev-parse", "HEAD"])?;

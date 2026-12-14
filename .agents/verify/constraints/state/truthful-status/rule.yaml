@@ -1,0 +1,9 @@
+rule: "报告的状态是真的：命令退出码 0 才是 ok，非 0、找不到命令、超时、被取消、runner 崩溃后被中断的都不报 ok；退出码和状态一一对应；多个 id 一起等时按优先级取最坏的；运行期间代码变了的结果带 content_changed"
+why: "已删的 docs/design.md §1.4 不变量 5（「报告的状态是真实的：没做完、失败、被中断的不会报成成功」）。agent 只看 aq 的状态决定下一步，把失败报成 ok 就会带着坏构建继续交付"
+type: integration
+command: sh .agents/verify/constraints/state/truthful-status/check.sh
+setup: 无；本机按工作区约定经 `aq run` 排队跑
+skip_when: 这次改动只碰了文档、README、skills/
+update_when: 状态或退出码的定义改了（SKILL.md 里对外的那张表）
+gaps:
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

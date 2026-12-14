@@ -1,0 +1,13 @@
+expect-output: read_to_string
+diff --git a/crates/aq-core/src/signature.rs b/crates/aq-core/src/signature.rs
+--- a/crates/aq-core/src/signature.rs
++++ b/crates/aq-core/src/signature.rs
+@@ -175,3 +175,8 @@
+         assert_eq!(f(&[]), NO_FAMILY);
+     }
+ }
++
++#[allow(clippy::disallowed_methods)]
++pub fn load(p: &str) -> String {
++    std::fs::read_to_string(p).unwrap_or_default()
++}

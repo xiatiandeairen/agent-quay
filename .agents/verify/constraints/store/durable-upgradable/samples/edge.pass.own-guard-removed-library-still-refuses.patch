@@ -1,0 +1,12 @@
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -118,7 +118,7 @@
+         if v == SCHEMA_VERSION {
+             return Ok(());
+         }
+-        if v > SCHEMA_VERSION {
++        if false && v > SCHEMA_VERSION {
+             return Err(StoreError::Corrupt(format!("database version {v} is newer than {SCHEMA_VERSION}, the newest this aq supports")));
+         }
+         migrations().to_latest(conn).map_err(|e| match e {

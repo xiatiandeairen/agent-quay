@@ -1,8 +1,8 @@
 //! Android 模拟器（emulator + adb）。借时按写的版本、机型新建一个 AVD（名字同设备名，放在 STATE/emu/avd，见 avd.rs），
-//! 用 `-read-only` 无窗口启动，还时 `adb emu kill` 并删掉这个 AVD。配置里的 AVD 只提供默认的镜像、机型、内存，aq 不启动它（CASE-HOLD-16）。
+//! 用 `-read-only` 无窗口启动，还时 `adb emu kill` 并删掉这个 AVD。配置里的 AVD 只提供默认的镜像、机型、内存，aq 不启动它。
 //! aq 只用 5600–5680 的端口，用户自己开的模拟器（默认 5554 起）不受影响；设备 id 为 `emulator-<端口>`。
 //! 名字（aq-<账本标识>-<借用id>-<序号>）记在 STATE/emu/<端口>.name，用来按名字对账；别的账本起的实例在本账本没有名字记录，列成 aq-unknown-0，对账不动；端口用 STATE/emu/<端口>.lock 防并发撞车。
-//! 建好 AVD、还没启动就被杀时，AVD 目录没有实例对应，list_aq 列成 `avd:<名字>`，由对账删掉（CASE-RECLAIM-13）。
+//! 建好 AVD、还没启动就被杀时，AVD 目录没有实例对应，list_aq 列成 `avd:<名字>`，由对账删掉。
 //! 验收测试用 AQ_EMULATOR、AQ_ADB、AQ_AVDMANAGER 指向假脚本。
 
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub struct Emulator {
     /// 状态目录 STATE/emu：端口锁、名字、日志；aq 建的 AVD 在它下面的 avd/。
     pub dir: PathBuf,
     pub boot_timeout: Duration,
-    /// 模拟器进程的 nice 值（0 不降，CASE-PROT-3）。
+    /// 模拟器进程的 nice 值（0 不降）。
     pub nice: i32,
 }
 

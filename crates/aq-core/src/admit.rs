@@ -63,7 +63,7 @@ pub struct Ledger {
     pub creating: i64,
     /// 已分配的 iOS 模拟器和 Android 实例台数（含创建中、已归还还没删完的）。
     pub sims: i64,
-    /// 运行中的非小任务条数（见 [`small`]）：为 0 时久等的排头才能单独放行（CASE-QUEUE-15）。
+    /// 运行中的非小任务条数（见 [`small`]）：为 0 时久等的排头才能单独放行。
     pub big: i64,
 }
 
@@ -99,9 +99,9 @@ pub fn small(r: &Resources, est_s: Option<i64>) -> bool {
 pub enum Via {
     #[default]
     Normal,
-    /// 小任务走快命令通道，且按常规规则这一刻放不进（被压力、实际余量或排头预留挡着，CASE-QUEUE-14）。
+    /// 小任务走快命令通道，且按常规规则这一刻放不进（被压力、实际余量或排头预留挡着）。
     Lane,
-    /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存（CASE-QUEUE-15）。
+    /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存。
     Alone,
 }
 
@@ -113,6 +113,7 @@ pub struct Admission {
     pub via: Via,
 }
 
+#[derive(Debug)]
 pub struct Item {
     pub id: String,
     pub demand: Demand,
@@ -126,7 +127,7 @@ struct Need {
     heavy: bool,
     mem: i64,
     devices: Vec<DeviceType>,
-    /// 与 devices 一一对应：真机指定了借哪一台时为 Some（CASE-HOLD-20）。
+    /// 与 devices 一一对应：真机指定了借哪一台时为 Some。
     ids: Vec<Option<String>>,
     accounts: Vec<String>,
     exclude: Vec<String>,
@@ -157,14 +158,14 @@ fn mem_room(l: &Ledger, cap: &Capacity, sys: &SysSample) -> i64 {
     book.min(actual)
 }
 
-/// 低于磁盘底线时要挡的：重任务（编译一次可写十几 G）和新建 iOS 模拟器、Android 实例（CASE-QUEUE-8）。
+/// 低于磁盘底线时要挡的：重任务（编译一次可写十几 G）和新建 iOS 模拟器、Android 实例。
 /// 轻任务、真机、浏览器会话写得少，照常放行，免得小任务陪着等人清理磁盘（2026-11-18 曾等 14、30 分钟）。
 fn writes_much(n: &Need) -> bool {
     n.heavy || n.devices.iter().any(|t| cold_boot(*t))
 }
 
 /// 给每台真机挑一台：指定了 id 的先占那一台，其余按配置顺序挑空闲的（按请求顺序返回，虚拟设备为 None）。
-/// 指定的那台被借着记 DeviceId，没指定的挑不到记 Device（CASE-HOLD-20）。
+/// 指定的那台被借着记 DeviceId，没指定的挑不到记 Device。
 fn pick_real(n: &Need, l: &Ledger, cap: &Capacity, miss: &mut BTreeSet<Kind>) -> Vec<Option<String>> {
     let mut picked: Vec<Option<String>> = vec![None; n.devices.len()];
     let mut taken: HashSet<String> = HashSet::new();
@@ -193,7 +194,7 @@ fn pick_real(n: &Need, l: &Ledger, cap: &Capacity, miss: &mut BTreeSet<Kind>) ->
     picked
 }
 
-/// 内存类缺口。小任务走快命令通道：只看账面余量，不看实际余量和压力信号（CASE-QUEUE-14）——
+/// 内存类缺口。小任务走快命令通道：只看账面余量，不看实际余量和压力信号——
 /// 它们合计也不过几 G，陪大编译等压力回落是最常见的白等（2026-12 模拟：快命令等待超过 60 秒 62 → 40 条）。
 fn mem_lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, miss: &mut BTreeSet<Kind>) {
     if n.mem <= 0 {
@@ -234,7 +235,7 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     (miss, picked)
 }
 
-/// 后来者要不要排头留着的资源。小任务不受排头的内存预留约束（CASE-QUEUE-14）。
+/// 后来者要不要排头留着的资源。小任务不受排头的内存预留约束。
 fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
     reserved.iter().any(|k| match k {
         Kind::Heavy => n.heavy,
@@ -285,7 +286,7 @@ impl DiskGap {
 pub struct AdmitResult {
     pub admitted: Vec<Admission>,
     pub waiting_for: HashMap<String, Vec<Kind>>,
-    /// 自己放得下、只因排头预留没放行：项 → 排头（CASE-QUEUE-3）。
+    /// 自己放得下、只因排头预留没放行：项 → 排头。
     pub blocked_by: HashMap<String, String>,
     pub disk_full: HashMap<String, DiskGap>,
 }
@@ -298,7 +299,7 @@ fn lane_helped(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, reserved: 
     !miss.is_empty() || reserved.is_some_and(|(_, r)| touches(&normal, r))
 }
 
-/// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行（CASE-QUEUE-15）。
+/// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行。
 /// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
 fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
     matches!(it.demand, Demand::Exec(_))
@@ -315,8 +316,8 @@ fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n
 }
 
 /// 按到达顺序过一遍队列。`items` 必须已按到达时间排好。
-/// 第一个放不下的是排头：它缺的资源只留给它（CASE-QUEUE-3）。磁盘底线（disk_full）不预留——
-/// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手（CASE-QUEUE-8～10）。
+/// 第一个放不下的是排头：它缺的资源只留给它。磁盘底线（disk_full）不预留——
+/// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手。
 pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> AdmitResult {
     let mut out = AdmitResult::default();
     let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
@@ -357,7 +358,7 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
 }
 
 /// 永远满足不了的需求 → rejected unschedulable。
-/// 执行只在超过物理内存时拒绝：超过 aq 容量（默认物理内存的 3/4）的排队，等满门槛后单独放行（CASE-EST-9、CASE-QUEUE-15）。
+/// 执行只在超过物理内存时拒绝：超过 aq 容量（默认物理内存的 3/4）的排队，等满门槛后单独放行。
 /// 借用没有单独放行，仍按容量判。真机比清单多、模拟器比台数上限多也拒绝。
 pub fn unschedulable(d: &Demand, cap: &Capacity) -> Option<String> {
     let n = need_of(d, cap);
@@ -386,6 +387,8 @@ pub fn unschedulable(d: &Demand, cap: &Capacity) -> Option<String> {
     None
 }
 
+#[cfg(test)]
+mod invariant_tests;
 #[cfg(test)]
 mod lane_tests;
 #[cfg(test)]

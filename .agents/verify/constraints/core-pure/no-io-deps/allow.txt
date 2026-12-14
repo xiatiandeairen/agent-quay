@@ -1,0 +1,4 @@
+# aq-core 允许的直接依赖（普通依赖和 build 依赖；dev 依赖不管）。加一行之前确认这个 crate 不做 IO、不读时间、不起进程
+blake3
+serde
+serde_json

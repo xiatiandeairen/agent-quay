@@ -1,0 +1,9 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,5 @@
+     }
+     Ok(())
+ }
++
++const Q: &str = "SELECT status FROM executions WHERE id = ?1";

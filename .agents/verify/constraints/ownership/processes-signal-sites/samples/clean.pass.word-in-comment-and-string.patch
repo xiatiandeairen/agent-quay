@@ -1,0 +1,12 @@
+diff --git a/src/app/sweep.rs b/src/app/sweep.rs
+--- a/src/app/sweep.rs
++++ b/src/app/sweep.rs
+@@ -23,3 +23,8 @@
+     }
+     Ok(())
+ }
++
++// kill(pid) is never called here
++fn note() -> &'static str {
++    "kill(1, 9)"
++}

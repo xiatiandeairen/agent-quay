@@ -1,0 +1,15 @@
+diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
+--- a/crates/aq-core/src/devname.rs
++++ b/crates/aq-core/src/devname.rs
+@@ -33,7 +33,10 @@
+         };
+     }
+     match rest.split_once('-') {
+-        Some((tag, tail)) if tag == ledger => hold(tail).map_or(Owner::Other, Owner::Mine),
++        Some((tag, tail)) if tag == ledger => match hold(tail) {
++            Some(h) => Owner::Mine(h),
++            None => Owner::Other,
++        },
+         _ => Owner::Other,
+     }
+ }

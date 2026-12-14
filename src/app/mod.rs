@@ -9,6 +9,7 @@ pub mod hold;
 pub mod human;
 pub mod logs;
 pub mod monitor;
+pub mod owners;
 pub mod release;
 pub mod run;
 pub mod runner;

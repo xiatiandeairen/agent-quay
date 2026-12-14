@@ -1,6 +1,6 @@
 //! 系统资源采样：内存（内核的可用百分比、压力等级、换出页数增量）、磁盘（statvfs）、CPU 使用率（两次读整机 CPU 时间计数相减）。
 //! 可用内存取内核给 jetsam 用的 `kern.memorystatus_level`（与 `memory_pressure` 报的空闲百分比是同一个数，人和 aq 看同一个读数），
-//! 再加压力等级 `kern.memorystatus_vm_pressure_level` 和换出增量两道闸门（CASE-QUEUE-5）。
+//! 再加压力等级 `kern.memorystatus_vm_pressure_level` 和换出增量两道闸门。
 //! CPU 不用平均负载：macOS 的负载把等磁盘的线程也算进去，机器不忙时也可能远超核数。
 //! 验收测试用 AQ_SYS_OVERRIDE 指向一个 JSON 文件覆盖部分字段（模拟别的程序吃掉内存、磁盘见底）。
 
@@ -216,7 +216,6 @@ impl SysRes for RealSys {
 mod tests {
     use super::busy_pct;
 
-    // CASE-STATUS-1
     #[test]
     fn busy_share_of_tick_delta_with_wraparound() {
         assert_eq!(busy_pct([100, 50, 1000, 0], [130, 70, 1050, 0]), 50, "用户 30 + 系统 20，空闲 50");
