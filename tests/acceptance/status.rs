@@ -121,7 +121,7 @@ fn db_deleted_recreated_and_unwritable_state_reports_path() {
     std::fs::set_permissions(&ro, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     assert_eq!(r.code, 5);
     let msg = r.one()["message"].as_str().unwrap();
-    assert!(msg.contains(ro.to_str().unwrap()) && msg.contains("sandbox"), "CASE-FAULT-7 给出需要放行的路径：{msg}");
+    assert!(msg.contains(ro.to_str().unwrap()) && msg.contains("sandbox"), "给出需要放行的路径：{msg}");
 }
 
 // CASE-STATUS-4

@@ -24,12 +24,12 @@ fn same_commit_clean_same_fingerprint_across_worktrees() {
     let repo = e.work().join("repo");
     git_repo(&repo);
     let wt = worktree(&repo, "wt2");
-    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt));
     std::fs::write(wt.join("a.txt"), "changed\n").unwrap();
-    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt));
     let nogit = e.work().join("nogit");
     std::fs::create_dir_all(&nogit).unwrap();
-    assert_eq!(fp(&e, &nogit), None, "CASE-REUSE-2 不在 git 里没有指纹");
+    assert_eq!(fp(&e, &nogit), None, "不在 git 里没有指纹");
 }
 
 // CASE-REUSE-2
@@ -41,12 +41,12 @@ fn identical_dirty_and_revert() {
     let wt = worktree(&repo, "wt2");
     std::fs::write(repo.join("a.txt"), "same edit\n").unwrap();
     std::fs::write(wt.join("a.txt"), "same edit\n").unwrap();
-    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt));
     std::fs::write(repo.join("a.txt"), "hello\n").unwrap();
     std::fs::write(wt.join("a.txt"), "hello\n").unwrap();
     let r = e.aq_in(&repo, &["run", "--wait", "0", "--", "true"]);
     let fp = e.q_str(&format!("SELECT fingerprint FROM executions WHERE id='{}'", r.id())).unwrap();
-    assert!(!fp.contains("dirty"), "CASE-REUSE-2 改回原样后指纹回到 SHA：{fp}");
+    assert!(!fp.contains("dirty"), "改回原样后指纹回到 SHA：{fp}");
 }
 
 // CASE-REUSE-2
@@ -58,9 +58,9 @@ fn untracked_counts_ignored_does_not() {
     let wt = worktree(&repo, "wt2");
     std::fs::create_dir_all(wt.join("build")).unwrap();
     std::fs::write(wt.join("build/out.o"), "x").unwrap();
-    assert_eq!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_eq!(fp(&e, &repo), fp(&e, &wt));
     std::fs::write(wt.join("notes.md"), "n").unwrap();
-    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt));
 }
 
 // CASE-REUSE-2
@@ -85,7 +85,7 @@ fn submodule_change_counts() {
     let after = e.aq_in(&repo, &["run", "--", "true"]);
     let fp1 = e.q_str(&format!("SELECT fingerprint FROM executions WHERE id='{}'", after.id())).unwrap();
     assert!(!fp0.contains("dirty"));
-    assert!(fp1.contains("dirty"), "CASE-REUSE-2 子模块改动要进指纹：{fp1}");
+    assert!(fp1.contains("dirty"), "子模块改动要进指纹：{fp1}");
 }
 
 // CASE-REUSE-2
@@ -110,7 +110,7 @@ fn rebased_same_content_different_sha() {
             "--date=2001-01-01T00:00:00",
         ],
     );
-    assert_ne!(fp(&e, &repo), fp(&e, &wt), "CASE-REUSE-2");
+    assert_ne!(fp(&e, &repo), fp(&e, &wt));
 }
 
 // CASE-RUN-11

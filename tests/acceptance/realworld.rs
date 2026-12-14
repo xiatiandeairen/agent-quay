@@ -261,7 +261,7 @@ fn replay_full_month_at_1000x() {
     let p95 = sorted[sorted.len() * 95 / 100] as f64 / 1000.0 * speed;
     let ideal = ideal_fifo_mean_wait(&jobs, 2);
     eprintln!(
-        "CASE-LOAD-1 回放 {} 个：平均排队 {mean:.0}s，p95 {p95:.0}s；理想先来先服务平均 {ideal:.0}s；重任务峰值 {max}；非 ok {failed}",
+        "回放 {} 个：平均排队 {mean:.0}s，p95 {p95:.0}s；理想先来先服务平均 {ideal:.0}s；重任务峰值 {max}；非 ok {failed}",
         waits.len()
     );
     assert!(max <= 2);

@@ -69,7 +69,7 @@ fn over_physical_memory_rejected_unschedulable() {
     e.set_sys_with(serde_json::json!({"mem_total_mb": 64}));
     let r = e.aq(&["run", "--", "fake-task", "--mem", "100M"]);
     assert_eq!((r.code, r.status(), r.one()["reason"].as_str()), (5, "rejected", Some("unschedulable")), "{}", r.stdout);
-    assert_eq!(e.q_i64(&format!("SELECT started_at IS NULL FROM executions WHERE id='{}'", r.id())), 1, "CASE-EST-9 从未进入 running");
+    assert_eq!(e.q_i64(&format!("SELECT started_at IS NULL FROM executions WHERE id='{}'", r.id())), 1, "从未进入 running");
 }
 
 // CASE-EST-9
@@ -144,7 +144,7 @@ fn nogit_dirs_estimated_separately() {
     }
     let (a, b) = mem_after_history(&e, &da, &db);
     assert!(a >= 1000, "第一个目录按自己的 1G 实测记账：{a}MB");
-    assert!(b < 600, "CASE-EST-19 第二个目录按自己的 50M 实测记账：{b}MB（第一个 {a}MB）");
+    assert!(b < 600, "第二个目录按自己的 50M 实测记账：{b}MB（第一个 {a}MB）");
 }
 
 // CASE-EST-20

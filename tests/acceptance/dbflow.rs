@@ -45,20 +45,20 @@ fn exec_fields_per_step() {
         r.id()
     );
     let v = set(&row(&e, &q));
-    assert_eq!(v, [true, true, true, true, true, false, false, false], "CASE-STORE-1 提交后");
+    assert_eq!(v, [true, true, true, true, true, false, false, false], "提交后");
     assert!(
         until(10, || set(&row(&e, &format!("SELECT heavy, mem_mb, timeout_s FROM executions WHERE id='{}'", r.id()))).iter().all(|x| *x)),
-        "CASE-STORE-1 资源评估已写入"
+        "资源评估已写入"
     );
     assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));
     let v = set(&row(&e, &format!("SELECT started_at, pgid, pgid_started_at FROM executions WHERE id='{}'", r.id())));
-    assert_eq!(v, [true, true, true], "CASE-STORE-1 放行");
+    assert_eq!(v, [true, true, true], "放行");
     e.aq(&["status", &r.id(), &blocker.id(), "--wait", "20"]);
     let v = set(&row(
         &e,
         &format!("SELECT finished_at, exit_code, peak_mem_mb, cpu_avg_cores, content_changed FROM executions WHERE id='{}'", r.id()),
     ));
-    assert_eq!(v, [true; 5], "CASE-STORE-1 结束");
+    assert_eq!(v, [true; 5], "结束");
 }
 
 // CASE-STORE-1
@@ -68,11 +68,7 @@ fn timeout_and_cancel_fields() {
     e.env("AQ_T_TIMEOUT_MIN_S", "1").env("AQ_T_TIMEOUT_MAX_S", "1");
     let t = e.aq(&["run", "--wait", "20", "--", "fake-task", "--secs", "30"]);
     assert_eq!(t.status(), "timeout");
-    assert_eq!(
-        set(&row(&e, &format!("SELECT finished_at, exit_code FROM executions WHERE id='{}'", t.id()))),
-        [true, false],
-        "CASE-STORE-1"
-    );
+    assert_eq!(set(&row(&e, &format!("SELECT finished_at, exit_code FROM executions WHERE id='{}'", t.id()))), [true, false]);
     let e = Env::new();
     // runner 的宽限期 20 秒、cancel 只等 1 + 5 秒：cancel 返回时还处在「已请求撤销、进程组未结束」这一步（CASE-CANCEL-6）
     let mut c = e.command(&["run", "--wait", "0", "--", "sh", "-c", "trap '' TERM; sleep 30"]);
@@ -84,7 +80,7 @@ fn timeout_and_cancel_fields() {
         e.q_str(&format!("SELECT status FROM executions WHERE id='{}'", r.id())).unwrap(),
         e.q_i64("SELECT cancel_requested FROM executions"),
     );
-    assert_eq!((st.as_str(), flag), ("running", 1), "CASE-STORE-1 先置 cancel_requested，状态仍为 running");
+    assert_eq!((st.as_str(), flag), ("running", 1), "先置 cancel_requested，状态仍为 running");
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "cancelled", "进程组结束后改为 cancelled");
 }
 
@@ -98,14 +94,14 @@ fn hold_fields_per_step() {
         &e,
         &format!("SELECT request, owner_pid, owner_started_at, requested_at, acquired_at, ended_at FROM holds WHERE id='{}'", r.id()),
     ));
-    assert_eq!(v, [true, true, true, true, false, false], "CASE-STORE-1");
+    assert_eq!(v, [true, true, true, true, false, false]);
     assert!(until(5, || e.q_i64("SELECT count(*) FROM hold_devices") == 2));
-    assert_eq!(e.q_str("SELECT device FROM hold_devices WHERE type='ios-device'").as_deref(), Some("phone-1"), "CASE-STORE-1 真机行有值");
-    assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE type='ios-sim' AND device IS NULL"), 1, "CASE-STORE-1 模拟器行为空");
+    assert_eq!(e.q_str("SELECT device FROM hold_devices WHERE type='ios-device'").as_deref(), Some("phone-1"), "真机行有值");
+    assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE type='ios-sim' AND device IS NULL"), 1, "模拟器行为空");
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_accounts"), 1);
-    assert_eq!(e.aq(&["status", &r.id()]).status(), "waiting", "CASE-STORE-1 仍为 waiting");
+    assert_eq!(e.aq(&["status", &r.id()]).status(), "waiting", "仍为 waiting");
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "10"]).status(), "held");
-    assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE device IS NULL"), 0, "CASE-STORE-1 回填");
+    assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE device IS NULL"), 0, "回填");
     assert_eq!(e.q_i64("SELECT acquired_at IS NOT NULL FROM holds"), 1);
 }
 
@@ -115,17 +111,17 @@ fn end_fields() {
     let e = Env::new();
     std::fs::write(e.path("sim/fail_create"), "").unwrap();
     let rej = e.aq(&["hold", "ios-sim", "--account", "a"]);
-    assert_eq!(set(&row(&e, &format!("SELECT ended_at FROM holds WHERE id='{}'", rej.id()))), [true], "CASE-STORE-1");
+    assert_eq!(set(&row(&e, &format!("SELECT ended_at FROM holds WHERE id='{}'", rej.id()))), [true]);
     std::fs::remove_file(e.path("sim/fail_create")).unwrap();
     let h = e.aq(&["hold", "ios-sim", "ios-device", "--account", "a"]);
     e.aq(&["release", &h.id()]);
-    assert_eq!(set(&row(&e, &format!("SELECT ended_at FROM holds WHERE id='{}'", h.id()))), [true], "CASE-RECLAIM-1");
-    assert!(until(10, || e.q_i64("SELECT count(*) FROM hold_devices") == 0), "CASE-RECLAIM-1 删完模拟器后删行");
+    assert_eq!(set(&row(&e, &format!("SELECT ended_at FROM holds WHERE id='{}'", h.id()))), [true]);
+    assert!(until(10, || e.q_i64("SELECT count(*) FROM hold_devices") == 0), "删完模拟器后删行");
     e.env("AQ_T_IDLE_RECLAIM_S", "1");
     let g = e.aq(&["hold", "ios-device", "--account", "b"]);
     std::thread::sleep(Duration::from_millis(1200));
     e.aq(&["status"]);
-    assert_eq!(e.q_str(&format!("SELECT status FROM holds WHERE id='{}'", g.id())).as_deref(), Some("reclaimed"), "CASE-STORE-1");
+    assert_eq!(e.q_str(&format!("SELECT status FROM holds WHERE id='{}'", g.id())).as_deref(), Some("reclaimed"));
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_accounts"), 0);
 }
 

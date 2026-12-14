@@ -21,7 +21,7 @@ fn sim_created_named_and_booted() {
     assert_eq!(e.sims(), vec![e.dev_name(&id, 1)]);
     assert!(created_log(&e).contains("iPhone 17 Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2"), "机型为配置值、运行时为最新");
     assert!(std::fs::read_to_string(e.path("sim/calls.log")).unwrap().contains("boot"));
-    assert!(e.state().join(format!("holds/{id}.used")).exists(), "CASE-HOLD-8");
+    assert!(e.state().join(format!("holds/{id}.used")).exists());
 }
 
 // CASE-HOLD-4
@@ -125,7 +125,7 @@ fn create_failure_rolls_back_whole_group() {
     let no_xcode = Env::new();
     no_xcode.env("AQ_SIMCTL", "/usr/bin/false");
     let r = no_xcode.aq(&["hold", "ios-sim", "--account", "x"]);
-    assert_eq!(r.one()["reason"], "device_error", "CASE-HOLD-7 没装 Xcode");
+    assert_eq!(r.one()["reason"], "device_error", "没装 Xcode");
 }
 
 // CASE-HOLD-8
@@ -154,9 +154,9 @@ fn release_frees_now_deletes_sim_later() {
     assert_eq!(e.q_i64("SELECT count(*) FROM hold_devices WHERE type='ios-device'"), 0, "真机立刻可借");
     assert!(until(10, || e.sims().is_empty()), "模拟器随后被删");
     assert!(until(10, || e.q_i64("SELECT count(*) FROM hold_devices") == 0), "删完才删模拟器行");
-    assert!(!e.state().join(format!("holds/{id}.used")).exists(), "CASE-RECLAIM-1");
+    assert!(!e.state().join(format!("holds/{id}.used")).exists());
     let again = e.aq(&["release", &id]);
-    assert_eq!((again.code, again.one()), (0, rel.one()), "CASE-RECLAIM-1 输出不变");
+    assert_eq!((again.code, again.one()), (0, rel.one()), "输出不变");
 }
 
 // CASE-RECLAIM-2, CASE-RUN-2, CASE-CANCEL-3, CASE-STORE-1
@@ -168,8 +168,8 @@ fn release_waiting_and_unknown() {
     assert_eq!(e.aq(&["release", &b.id()]).status(), "released");
     e.aq(&["release", &a.id()]);
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(e.aq(&["status", &b.id()]).status(), "released", "CASE-RECLAIM-2 之后不再分配");
-    assert_eq!(e.q_i64(&format!("SELECT acquired_at IS NULL FROM holds WHERE id='{}'", b.id())), 1, "CASE-STORE-1");
+    assert_eq!(e.aq(&["status", &b.id()]).status(), "released", "之后不再分配");
+    assert_eq!(e.q_i64(&format!("SELECT acquired_at IS NULL FROM holds WHERE id='{}'", b.id())), 1);
     let r = e.aq(&["release", "hd_nope"]);
     assert_eq!((r.code, r.one()["reason"].as_str()), (3, Some("usage")));
 }
@@ -225,21 +225,21 @@ fn idle_reclaim() {
         std::thread::sleep(Duration::from_millis(800));
         e.aq(&["status"]);
     }
-    assert_eq!(e.aq(&["status", &idle.id()]).status(), "reclaimed", "CASE-RECLAIM-4 闲置超限收回");
-    assert_eq!(e.aq(&["status", &busy.id()]).status(), "held", "CASE-RECLAIM-4 一直在用不收回");
-    assert!(modified(&used) > born, "CASE-RECLAIM-4 探测到在用就刷新 .used");
+    assert_eq!(e.aq(&["status", &idle.id()]).status(), "reclaimed", "闲置超限收回");
+    assert_eq!(e.aq(&["status", &busy.id()]).status(), "held", "一直在用不收回");
+    assert!(modified(&used) > born, "探测到在用就刷新 .used");
     let _ = user.kill();
     let _ = user.wait();
     std::thread::sleep(Duration::from_millis(3000));
-    assert_eq!(e.aq(&["status", &busy.id()]).status(), "reclaimed", "CASE-RECLAIM-4 没人用了按闲置收回");
+    assert_eq!(e.aq(&["status", &busy.id()]).status(), "reclaimed", "没人用了按闲置收回");
     assert!(e.aq_log().lines().any(|l| l.contains(&busy.id()) && l.contains("idle past the limit")), "收回原因为闲置");
-    assert!(!used.exists(), "CASE-RECLAIM-4 收回后 .used 不存在");
+    assert!(!used.exists(), "收回后 .used 不存在");
     let quiet = Env::new();
     quiet.env("AQ_T_IDLE_RECLAIM_S", "100");
     let h = quiet.aq(&["hold", "ios-device"]);
     std::thread::sleep(Duration::from_millis(1500));
     assert_eq!(quiet.aq(&["status", &h.id()]).status(), "held", "闲置不足上限不收回");
-    assert!(!e.state().join(format!("holds/{}.used", idle.id())).exists(), "CASE-RECLAIM-4 收回后 .used 不存在");
+    assert!(!e.state().join(format!("holds/{}.used", idle.id())).exists(), "收回后 .used 不存在");
 }
 
 fn modified(p: &std::path::Path) -> std::time::SystemTime {

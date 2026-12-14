@@ -24,7 +24,7 @@ fn true_ok_with_log() {
     assert_eq!((r.code, r.status()), (0, "ok"), "{}", r.stdout);
     assert!(std::path::Path::new(r.one()["log"].as_str().unwrap()).exists());
     let keys: Vec<&String> = r.one().as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["id", "status", "log"], "CASE-STATUS-3 字段不多不少");
+    assert_eq!(keys, ["id", "status", "log"], "字段不多不少");
 }
 
 // CASE-RUN-1

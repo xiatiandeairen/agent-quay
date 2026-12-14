@@ -37,7 +37,7 @@ fn at_most_two_heavy_running() {
     assert_eq!(sample_max(&e, 20, running), 2);
     let mut args = vec!["status", "--wait", "30"];
     args.extend(ids.iter().map(String::as_str));
-    assert_eq!(e.aq(&args).code, 0, "CASE-QUEUE-4 排队的最终都能跑上");
+    assert_eq!(e.aq(&args).code, 0, "排队的最终都能跑上");
 }
 
 // CASE-QUEUE-2
@@ -72,7 +72,7 @@ fn disk_floor() {
     let r = sub(&e, "1", true, 1024, &["fake-task", "--secs", "2"]);
     assert_eq!(r.status(), "queued", "磁盘低于底线，重任务等");
     let s = e.aq(&["status"]);
-    assert_eq!(s.lines[0]["disk_pct"], 94, "CASE-QUEUE-2 disk_pct 反映实际（1000000 中剩 50176）");
+    assert_eq!(s.lines[0]["disk_pct"], 94, "disk_pct 反映实际（1000000 中剩 50176）");
     e.set_sys(30_000, 500_000);
     assert_eq!(e.aq(&["status", &r.id(), "--wait", "30"]).status(), "ok", "磁盘恢复后开始");
 }
@@ -172,7 +172,7 @@ fn ten_agents_mixed_load() {
     let c = e.db();
     let pragmas: (i64, String) =
         (c.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap(), c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap());
-    assert_eq!(pragmas.1, "wal", "CASE-FAULT-8");
+    assert_eq!(pragmas.1, "wal");
 }
 
 fn estimated(e: &Env, id: &str) -> bool {
