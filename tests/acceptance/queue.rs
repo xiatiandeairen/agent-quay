@@ -211,7 +211,8 @@ fn blocked_task_reports_head_and_logs_how_long() {
     assert!(until(10, || running(&e) == 1));
     let head = sub(&e, "0", false, 4096, &["sh", "-c", "fake-task --secs 0"]);
     assert!(estimated(&e, &head.id()));
-    let c = sub(&e, "0", false, 1024, &["sh", "-c", "fake-task --secs 0 --exit 0"]);
+    // 记账 1100M：超过小任务的 1G，不走快命令通道（CASE-QUEUE-14），才会被排头挡住
+    let c = sub(&e, "0", false, 1100, &["sh", "-c", "fake-task --secs 0 --exit 0"]);
     assert!(estimated(&e, &c.id()));
     let s = e.aq(&["status", &c.id()]);
     assert_eq!(s.one()["blocked_by"].as_str(), Some(head.id().as_str()), "{}", s.stdout);

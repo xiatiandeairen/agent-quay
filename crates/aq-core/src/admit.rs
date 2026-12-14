@@ -99,6 +99,8 @@ pub fn small(r: &Resources, est_s: Option<i64>) -> bool {
 pub enum Via {
     #[default]
     Normal,
+    /// 小任务走快命令通道，且按常规规则这一刻放不进（被压力、实际余量或排头预留挡着，CASE-QUEUE-14）。
+    Lane,
     /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存（CASE-QUEUE-15）。
     Alone,
 }
@@ -156,18 +158,28 @@ fn writes_much(n: &Need) -> bool {
     n.heavy || n.devices.iter().any(|t| cold_boot(*t))
 }
 
+/// 内存类缺口。小任务走快命令通道：只看账面余量，不看实际余量和压力信号（CASE-QUEUE-14）——
+/// 它们合计也不过几 G，陪大编译等压力回落是最常见的白等（2026-12 模拟：快命令等待超过 60 秒 62 → 40 条）。
+fn mem_lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, miss: &mut BTreeSet<Kind>) {
+    if n.mem <= 0 {
+        return;
+    }
+    let room = if n.small { cap.mem_mb - l.mem_acct_mb } else { mem_room(l, cap, sys) };
+    if n.mem > room {
+        miss.insert(Kind::Mem);
+    }
+    if !n.small && sys.mem_tight() {
+        miss.insert(Kind::MemPressure);
+    }
+}
+
 /// 返回缺的资源类；为空表示放得下。真机按配置顺序挑空闲的。
 fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<Kind>, Vec<Option<String>>) {
     let mut miss = BTreeSet::new();
     if n.heavy && l.heavy >= cap.heavy_slots {
         miss.insert(Kind::Heavy);
     }
-    if n.mem > 0 && n.mem > mem_room(l, cap, sys) {
-        miss.insert(Kind::Mem);
-    }
-    if n.mem > 0 && sys.mem_tight() {
-        miss.insert(Kind::MemPressure);
-    }
+    mem_lacking(n, l, cap, sys, &mut miss);
     let cold = n.devices.iter().filter(|t| cold_boot(**t)).count() as i64;
     if cold > 0 && l.creating > 0 {
         miss.insert(Kind::ColdStart);
@@ -204,10 +216,11 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     (miss, picked)
 }
 
+/// 后来者要不要排头留着的资源。小任务不受排头的内存预留约束（CASE-QUEUE-14）。
 fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
     reserved.iter().any(|k| match k {
         Kind::Heavy => n.heavy,
-        Kind::Mem | Kind::MemPressure => n.mem > 0,
+        Kind::Mem | Kind::MemPressure => n.mem > 0 && !n.small,
         Kind::ColdStart | Kind::SimSlots => n.devices.iter().any(|t| cold_boot(*t)),
         Kind::DiskFull => false,
         Kind::Device(t) => n.devices.contains(t),
@@ -258,6 +271,14 @@ pub struct AdmitResult {
     pub disk_full: HashMap<String, DiskGap>,
 }
 
+/// 小任务按常规规则（看压力、实际余量、排头预留）会不会被挡：只为在 aq.log 里记下通道起了作用。
+fn lane_helped(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, reserved: Option<&(String, BTreeSet<Kind>)>) -> bool {
+    let normal = Need { heavy: n.heavy, mem: n.mem, devices: vec![], accounts: vec![], exclude: vec![], small: false };
+    let mut miss = BTreeSet::new();
+    mem_lacking(&normal, l, cap, sys, &mut miss);
+    !miss.is_empty() || reserved.is_some_and(|(_, r)| touches(&normal, r))
+}
+
 /// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行（CASE-QUEUE-15）。
 /// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
 fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
@@ -286,7 +307,8 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
         let (miss, picked) = lacking(&n, &l, cap, sys);
         let head_blocks = reserved.as_ref().filter(|(_, r)| touches(&n, r));
         if miss.is_empty() && head_blocks.is_none() {
-            admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Normal);
+            let via = if n.small && lane_helped(&n, &l, cap, sys, reserved.as_ref()) { Via::Lane } else { Via::Normal };
+            admit_one(&mut out, &mut l, cap, it, &n, picked, via);
             continue;
         }
         if reserved.is_none() && goes_alone(it, &miss, &l) {

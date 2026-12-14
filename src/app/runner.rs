@@ -111,6 +111,8 @@ fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
                 waited.log_admitted(ctx, &e.id);
                 let why = match via {
                     Via::Normal => "admitted".to_string(),
+                    // CASE-QUEUE-14：只在通道起了作用时记，事后据此统计快命令少等了多少
+                    Via::Lane => "admitted via lane (small task, skipped memory pressure and the head's reservation)".to_string(),
                     // CASE-QUEUE-15：事后按这一行统计单独放行的次数和已等时长
                     Via::Alone => format!("admitted_alone after {}s waiting for memory", (ctx.now() - e.submitted_at) / 1000),
                 };

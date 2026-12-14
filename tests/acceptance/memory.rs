@@ -95,6 +95,24 @@ fn default_simulator_limit_from_physical_memory() {
     assert_eq!(waiting_for(&e, &c.id()), ["sim_slots"]);
 }
 
+// CASE-QUEUE-14
+#[test]
+fn small_measured_task_runs_under_pressure() {
+    let e = Env::new();
+    let small = ["fake-task", "--secs", "0", "--mem", "50M"];
+    let mut args = vec!["run", "--"];
+    args.extend_from_slice(&small);
+    assert_eq!(e.aq(&args).status(), "ok", "先有一次实测");
+    e.set_sys_with(json!({"pressure": "warn"}));
+    let r = e.aq(&args);
+    assert_eq!(r.status(), "ok", "历史上又小又快：压力下照常开始：{}", r.stdout);
+    assert!(e.aq_log().contains("admitted via lane"), "aq.log 记下走了通道：{}", e.aq_log());
+    // 换一个同类里没有实测的命令：首次见到、没有同类
+    let first = e.aq(&["run", "--wait", "1", "--", "sh", "-c", "fake-task --secs 0 --mem 60M"]);
+    assert_eq!(first.status(), "queued", "首次见到的不走通道：{}", first.stdout);
+    assert_eq!(waiting_for(&e, &first.id()), ["mem_pressure"]);
+}
+
 // CASE-QUEUE-5
 #[test]
 fn long_pressure_keeps_queueing_and_explains() {

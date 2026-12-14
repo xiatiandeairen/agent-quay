@@ -1,4 +1,4 @@
-//! 久等的排头单独放行（CASE-QUEUE-15）。
+//! 快命令通道（CASE-QUEUE-14）和久等的排头单独放行（CASE-QUEUE-15）。
 
 use super::*;
 
@@ -87,4 +87,36 @@ fn small_tasks_do_not_count_as_big() {
     assert!(!small(&Resources { heavy: false, mem_mb: 100 }, Some(61)));
     assert!(!small(&Resources { heavy: true, mem_mb: 100 }, Some(5)));
     assert!(!small(&Resources { heavy: false, mem_mb: 100 }, None), "预计时长未知不算小");
+}
+
+// CASE-QUEUE-14
+#[test]
+fn small_task_skips_pressure_but_others_wait() {
+    let s = SysSample { pressure: Pressure::Warn, ..sys() };
+    let r = admit(&[small_ex("lint", 300), ex("build", false, 3_000)], Ledger::default(), &cap(), &s);
+    assert_eq!(ids(&r), vec!["lint"]);
+    assert_eq!(r.admitted[0].via, Via::Lane);
+    assert_eq!(r.waiting_for["build"], vec![Kind::MemPressure]);
+}
+
+// CASE-QUEUE-14
+#[test]
+fn small_task_not_held_by_head_reservation_or_actual_room() {
+    let items = vec![ex("head", false, 29_000), small_ex("s", 300), ex("m", false, 100)];
+    let r = admit(&items, Ledger::default(), &cap(), &sys());
+    assert_eq!(ids(&r), vec!["s"], "小任务不受排头的内存预留约束，非小的照旧");
+    assert_eq!(r.blocked_by.get("m").map(String::as_str), Some("head"));
+    let low = SysSample { mem_avail_mb: 200, ..sys() };
+    let r = admit(&[small_ex("s", 300), ex("m", false, 100)], Ledger::default(), &cap(), &low);
+    assert_eq!(ids(&r), vec!["s"], "实际余量不足：小任务照常，非小的等");
+}
+
+// CASE-QUEUE-14
+#[test]
+fn small_task_still_bounded_by_book_capacity() {
+    let l = Ledger { mem_acct_mb: Capacity::default().mem_mb - 100, ..Ledger::default() };
+    let r = admit(&[small_ex("s", 300)], l, &cap(), &sys());
+    assert_eq!(r.waiting_for["s"], vec![Kind::Mem]);
+    let r = admit(&[small_ex("s", 50)], Ledger::default(), &cap(), &sys());
+    assert_eq!(r.admitted[0].via, Via::Normal, "常规规则也放得下时不记通道");
 }
