@@ -82,9 +82,10 @@ pub struct NewExec<'a> {
 
 pub fn insert_exec(c: &Connection, n: &NewExec<'_>) -> Result<()> {
     let argv = serde_json::to_string(n.argv).map_err(|e| StoreError::Sql(e.to_string()))?;
+    let family = aq_core::signature::family(n.argv);
     c.execute(
-        "INSERT INTO executions (id, status, cwd, argv, profile_key, fingerprint, submitted_at) VALUES (?1, 'queued', ?2, ?3, ?4, ?5, ?6)",
-        params![n.id, n.cwd, argv, n.profile_key, n.fingerprint, n.submitted_at],
+        "INSERT INTO executions (id, status, cwd, argv, profile_key, fingerprint, submitted_at, family) VALUES (?1, 'queued', ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![n.id, n.cwd, argv, n.profile_key, n.fingerprint, n.submitted_at, family],
     )?;
     Ok(())
 }
@@ -207,6 +208,29 @@ pub fn history(c: &Connection, profile_key: &str) -> Result<Vec<Sample>> {
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// 同类命令（`family` 列，全机共用）最近 20 次终态实测，最新在前；归不了类（'?'）的没有同类（CASE-EST-20）。
+pub fn family_history(c: &Connection, family: &str) -> Result<Vec<Sample>> {
+    if family == aq_core::signature::NO_FAMILY {
+        return Ok(vec![]);
+    }
+    let mut q = c.prepare_cached(
+        "SELECT peak_mem_mb, started_at, finished_at, status, cpu_avg_cores FROM executions \
+         WHERE family = ?1 AND finished_at IS NOT NULL AND peak_mem_mb IS NOT NULL AND started_at IS NOT NULL \
+         ORDER BY finished_at DESC LIMIT 20",
+    )?;
+    let rows = q.query_map([family], sample)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// 同类命令（同一 family）在某时刻之前结束、有实测的次数（--human 说明评估来自哪里）。
+pub fn family_measured_before(c: &Connection, family: &str, before: i64) -> Result<i64> {
+    Ok(c.query_row(
+        "SELECT count(*) FROM executions WHERE family = ?1 AND family <> '?' AND finished_at IS NOT NULL AND finished_at < ?2 AND peak_mem_mb IS NOT NULL",
+        params![family, before],
+        |r| r.get(0),
+    )?)
+}
+
 /// 同类命令在某时刻之前结束、有实测的次数（--human 用来说明评估来自哪里）。
 pub fn measured_before(c: &Connection, profile_key: &str, before: i64) -> Result<i64> {
     Ok(c.query_row(
@@ -216,7 +240,7 @@ pub fn measured_before(c: &Connection, profile_key: &str, before: i64) -> Result
     )?)
 }
 
-/// 全机最近 500 次实测：首次见到的命令取中位数。
+/// 全机最近 500 次实测：首次见到、也没有同类的命令取内存 p90。
 pub fn machine_history(c: &Connection) -> Result<MachineHistory> {
     let mut h = MachineHistory::default();
     for st in ["ok", "failed", "timeout"] {

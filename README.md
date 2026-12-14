@@ -53,7 +53,7 @@ When several agent sessions (Claude Code, Codex, …) work on the same machine, 
 
 | Problem | What aq does |
 | --- | --- |
-| Several builds at once swap the machine to death | Admits heavy tasks by free memory and disk, at most 2 at a time by default; holds everything that needs memory while macOS reports memory pressure, except commands that have always been small and quick |
+| Several builds at once swap the machine to death | Admits heavy tasks by free memory and disk, at most 2 at a time by default; holds everything that needs memory while macOS reports memory pressure, except commands that have always been small and quick; a new command is booked from the history of similar commands |
 | Agents fight over the same simulator, device or test account | Lends each one to a single session; simulators are fresh copies, deleted on return, booted one at a time, at most one per 8 GB of RAM by default |
 | Agents poll in loops waiting for results | One command waits and returns a structured status |
 

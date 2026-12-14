@@ -41,14 +41,20 @@ fn runner_state(ctx: &Ctx, id: &str) -> &'static str {
     }
 }
 
-/// 评估来自哪里：提交前同类命令已有实测 → 实测；否则首次见到。
-pub(super) fn source(store: &Store, e: &ExecRow) -> aq_core::estimate::Source {
-    use aq_core::estimate::Source;
+/// 评估来自哪里，按提交前的实测次数复算（规则同 runner）：来源、同类名、同类实测次数。
+pub(super) fn source(store: &Store, e: &ExecRow) -> (aq_core::estimate::Source, String, i64) {
     let c = store.conn();
-    if aq_store::measured_before(c, &e.profile_key, e.submitted_at).unwrap_or(0) > 0 {
-        Source::Measured
-    } else {
-        Source::FirstSeen
+    let own = aq_store::measured_before(c, &e.profile_key, e.submitted_at).unwrap_or(0);
+    let fam = aq_core::signature::family(&e.argv);
+    let n = aq_store::family_measured_before(c, &fam, e.submitted_at).unwrap_or(0);
+    (aq_core::estimate::pick_source(own.max(0) as usize, n.max(0) as usize), fam, n)
+}
+
+/// 给人看的评估来源；借同类时带上同类名和次数，如 `similar commands (xcodebuild build, 14 runs)`（CASE-EST-20）。
+fn source_text(store: &Store, e: &ExecRow) -> String {
+    match source(store, e) {
+        (s @ aq_core::estimate::Source::Family, fam, n) => format!("{} ({fam}, {n} runs)", s.label()),
+        (s, _, _) => s.label().to_string(),
     }
 }
 
@@ -77,7 +83,7 @@ fn exec_line(ctx: &Ctx, store: &Store, e: &ExecRow, adm: &aq_core::admit::AdmitR
             r.heavy,
             r.mem_mb,
             e.timeout_s.unwrap_or(0),
-            source(store, e).label()
+            source_text(store, e)
         );
     } else {
         s.push_str("\n    estimating resources");

@@ -46,10 +46,32 @@ const MIGRATION_SQL: &[&str] = &[
     include_str!("../migrations/0002_browser_desktop.sql"),
     include_str!("../migrations/0003_disk_samples.sql"),
     include_str!("../migrations/0004_est_s.sql"),
+    include_str!("../migrations/0005_family.sql"),
 ];
 
+/// 版本 5 的迁移要按 argv 给旧记录补上同类归类：归类规则在 aq-core，SQL 里算不了。
+const FAMILY_VERSION: usize = 5;
+
 fn migrations() -> Migrations<'static> {
-    Migrations::new(MIGRATION_SQL.iter().map(|s| M::up(s)).collect())
+    let ms =
+        MIGRATION_SQL.iter().enumerate().map(|(i, s)| if i + 1 == FAMILY_VERSION { M::up_with_hook(s, backfill_family) } else { M::up(s) });
+    Migrations::new(ms.collect())
+}
+
+/// 旧记录的 family：argv 解析不了的记 '?'，迁移不因个别坏记录失败（CASE-STORE-8）。
+fn backfill_family(tx: &rusqlite::Transaction<'_>) -> rusqlite_migration::HookResult {
+    let rows: Vec<(String, String)> = {
+        let mut q = tx.prepare("SELECT id, argv FROM executions WHERE family IS NULL")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut up = tx.prepare("UPDATE executions SET family = ?2 WHERE id = ?1")?;
+    for (id, argv) in rows {
+        let f = serde_json::from_str::<Vec<String>>(&argv)
+            .map_or_else(|_| aq_core::signature::NO_FAMILY.to_string(), |a| aq_core::signature::family(&a));
+        up.execute(rusqlite::params![id, f])?;
+    }
+    Ok(())
 }
 
 /// 当前结构版本（PRAGMA user_version）。
@@ -125,7 +147,7 @@ pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-pub use exec::{active_execs, get_exec, history, machine_history, measured_before};
+pub use exec::{active_execs, family_history, family_measured_before, get_exec, history, machine_history, measured_before};
 pub use exec::{
     cancel_queued, cancel_running, finish, insert_exec, interrupt, mark_heavy, mark_running, reject_exec, request_cancel, set_estimate,
 };

@@ -109,8 +109,9 @@ fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<
         let why: Vec<String> = waiting.get(&e.id).map(|k| k.iter().map(kind_en).collect()).unwrap_or_default();
         (e.submitted_at, if why.is_empty() { "next up".into() } else { format!("wait: {}", why.join(", ")) })
     } else {
-        let src = match super::human::source(store, e) {
+        let src = match super::human::source(store, e).0 {
             Source::Measured => "measured",
+            Source::Family => "similar commands",
             Source::FirstSeen => "first seen",
         };
         (e.started_at.unwrap_or(now), format!("estimate: {src}"))

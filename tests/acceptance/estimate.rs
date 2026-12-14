@@ -109,7 +109,8 @@ fn actual_over_estimate_not_killed_blocks_others() {
 }
 
 /// 两个目录跑同一条命令（命令原文相同 → 签名相同），各自读本目录的 mem.txt 决定占多少内存；
-/// a 跑两次 1G、b 跑两次 50M 之后，在两处各提交一次并让它们排队，返回两处的记账内存。
+/// a 跑三次 1G、b 跑三次 50M 之后，在两处各提交一次并让它们排队，返回两处的记账内存。
+/// 跑满 3 次才按本处实测；不到 3 次借同类（全机共用），会被另一处拉高（CASE-EST-20）。
 fn mem_after_history(e: &Env, a: &std::path::Path, b: &std::path::Path) -> (i64, i64) {
     let cmd = ["sh", "-c", "fake-task --mem \"$(cat mem.txt)\""];
     let run = |dir: &std::path::Path, wait: &str| {
@@ -119,7 +120,7 @@ fn mem_after_history(e: &Env, a: &std::path::Path, b: &std::path::Path) -> (i64,
     };
     std::fs::write(a.join("mem.txt"), "1G").unwrap();
     std::fs::write(b.join("mem.txt"), "50M").unwrap();
-    for dir in [a, a, b, b] {
+    for dir in [a, a, a, b, b, b] {
         assert_eq!(run(dir, "60").status(), "ok");
     }
     e.set_sys(10, 500_000);
@@ -144,4 +145,18 @@ fn nogit_dirs_estimated_separately() {
     let (a, b) = mem_after_history(&e, &da, &db);
     assert!(a >= 1000, "第一个目录按自己的 1G 实测记账：{a}MB");
     assert!(b < 600, "CASE-EST-19 第二个目录按自己的 50M 实测记账：{b}MB（第一个 {a}MB）");
+}
+
+// CASE-EST-20
+#[test]
+fn new_command_borrows_similar_commands() {
+    let e = Env::new();
+    assert_eq!(e.aq(&["run", "--", "fake-task", "--mem", "300M", "--secs", "0"]).status(), "ok");
+    // 同一工具、没跑过的参数：签名不同、同类相同 → 借同类的 300M 实测，而不是首次见到
+    let r = e.aq(&["run", "--", "fake-task", "--mem", "10M", "--secs", "0", "--exit", "0"]);
+    assert_eq!(r.status(), "ok", "{}", r.stdout);
+    let peak = e.q_i64("SELECT peak_mem_mb FROM executions ORDER BY submitted_at LIMIT 1");
+    assert_eq!(mem_of(&e, &r.id()), (peak as f64 * 1.2).ceil() as i64, "同类只有 1 次实测：峰值 × 1.2");
+    let human = e.aq(&["status", &r.id(), "--human"]).stdout;
+    assert!(human.contains("estimate from similar commands (fake-task, 1 runs)"), "{human}");
 }

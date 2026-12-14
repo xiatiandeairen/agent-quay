@@ -1,16 +1,15 @@
-//! runner 的资源评估：有实测按实测，否则按首次见到立即放行（轻任务、全机实测中位数）。
+//! runner 的资源评估：本命令实测够 3 次按本命令，否则借同类，都没有按首次见到（CASE-EST-13、CASE-EST-20）。
 
-use aq_core::estimate::{first_seen, from_history, Estimate};
+use aq_core::estimate::{estimate as judge, Estimate};
 use aq_store::{ExecRow, Store};
 
 use super::ctx::Ctx;
 use super::error::AppResult;
 
 pub fn estimate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Estimate> {
-    let hist = aq_store::history(store.conn(), &e.profile_key)?;
-    if let Some(est) = from_history(&hist, &ctx.limits) {
-        return Ok(est);
-    }
-    let mh = aq_store::machine_history(store.conn())?;
-    Ok(first_seen(&mh, &ctx.limits))
+    let c = store.conn();
+    let own = aq_store::history(c, &e.profile_key)?;
+    let family = aq_store::family_history(c, &aq_core::signature::family(&e.argv))?;
+    let machine = aq_store::machine_history(c)?;
+    Ok(judge(&own, &family, &machine, &ctx.limits))
 }

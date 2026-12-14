@@ -79,6 +79,49 @@ pub fn profile_key(repo_key: &str, signature: &str) -> String {
     hex(h.finalize(), 32)
 }
 
+/// 同类命令没法归类时的记法：等同「没有同类」。
+pub const NO_FAMILY: &str = "?";
+
+/// 带子命令或脚本名才算一类的工具；其余只按工具名归类。
+const WITH_SUB: [&str; 15] =
+    ["cargo", "swift", "npm", "npx", "pnpm", "gradle", "gradlew", "just", "make", "python3", "python", "bash", "sh", "uv", "node"];
+
+/// 同类归一（CASE-EST-20）：命令第一次出现时借同类的实测估内存。全机共用，不分仓库。
+/// 去掉 `VAR=值`、`env`、`agb`/`agbx` 包装后取「工具 + 第一个非选项参数」；xcodebuild 按参数里有没有 test、build 归三类。
+/// 规则与 2026-12 调度模拟（aq-audit/sim/common.py `family`）一致，模拟结论依赖它，改动要重跑模拟。
+pub fn family(argv: &[String]) -> String {
+    let base = |a: &str| a.rsplit('/').next().unwrap_or(a).to_string();
+    let s: Vec<&String> = argv.iter().filter(|a| !is_assignment(a) && !["env", "agb", "agbx"].contains(&base(a).as_str())).collect();
+    let Some(p) = s.iter().position(|a| !a.starts_with('-')) else { return NO_FAMILY.into() };
+    let tool = base(s[p]);
+    let rest = &s[p + 1..];
+    if tool == "xcodebuild" {
+        let has = |w: &str| rest.iter().any(|a| a.as_str() == w);
+        return format!(
+            "xcodebuild {}",
+            if has("test") {
+                "test"
+            } else if has("build") {
+                "build"
+            } else {
+                "other"
+            }
+        );
+    }
+    if WITH_SUB.contains(&tool.as_str()) {
+        let sub = rest.iter().find(|a| !a.starts_with('-')).map(|a| base(a)).unwrap_or_default();
+        return format!("{tool} {sub}");
+    }
+    tool
+}
+
+/// `NAME=值`：NAME 以字母或下划线开头，只含字母、数字、下划线。
+fn is_assignment(a: &str) -> bool {
+    let Some((k, _)) = a.split_once('=') else { return false };
+    let mut cs = k.chars();
+    cs.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +154,24 @@ mod tests {
         assert_eq!(signature(&v(&["bash", "-x", "/opt/t/run.sh", "/opt/out"])), "bash -x <路径>/run.sh <路径>");
         assert_eq!(signature(&v(&["sh", "-c", "/opt/t/run.sh"])), "sh -c <路径>", "-c 后是代码");
         assert_eq!(signature(&v(&["xcodebuild", "-derivedDataPath", "/tmp/dd"])), "xcodebuild -derivedDataPath <路径>");
+    }
+
+    // CASE-EST-20
+    #[test]
+    fn family_groups_by_tool_and_subcommand() {
+        let f = |s: &[&str]| family(&v(s));
+        assert_eq!(
+            f(&["agb", "xcodebuild", "-workspace", "R100.xcworkspace", "-scheme", "NewDemo", "ARCHS=arm64", "build"]),
+            "xcodebuild build"
+        );
+        assert_eq!(f(&["xcodebuild", "-scheme", "A", "-destination", "id=X", "test"]), "xcodebuild test");
+        assert_eq!(f(&["xcodebuild", "-list"]), "xcodebuild other");
+        assert_eq!(f(&["env", "RUST_LOG=1", "cargo", "+nightly", "test", "-p", "x"]), "cargo +nightly");
+        assert_eq!(f(&["/usr/bin/python3", "-u", "/opt/tools/check.py"]), "python3 check.py");
+        assert_eq!(f(&["bash", "-c", "echo hi"]), "bash echo hi");
+        assert_eq!(f(&["/opt/t/run.sh", "Debug"]), "run.sh");
+        assert_eq!(f(&["just"]), "just ");
+        assert_eq!(f(&["FOO=1"]), NO_FAMILY);
+        assert_eq!(f(&[]), NO_FAMILY);
     }
 }

@@ -62,6 +62,34 @@ fn old_fixture_upgrades_keeping_data() {
     assert!(aq_store::active_holds(s.conn()).unwrap().iter().any(|h| h.request.devices.len() == 1));
 }
 
+// CASE-STORE-8
+#[test]
+fn upgrade_backfills_family_from_argv() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("aq.db");
+    {
+        let c = Conn::open(&p).unwrap();
+        c.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/storage/fixtures/v1/aq.sql")).unwrap())
+            .unwrap();
+        c.pragma_update(None, "user_version", 1).unwrap();
+        // 一条 argv 归不了类的旧记录（只有 VAR=值）
+        c.execute(
+            "INSERT INTO executions (id, status, cwd, argv, profile_key, submitted_at, finished_at) \
+             VALUES ('ex_odd', 'cancelled', '/w', '[\"FOO=1\"]', 'k', 1, 2)",
+            [],
+        )
+        .unwrap();
+    }
+    let s = Store::open(&p).unwrap();
+    let nulls: i64 = s.conn().query_row("SELECT count(*) FROM executions WHERE family IS NULL", [], |r| r.get(0)).unwrap();
+    assert_eq!(nulls, 0, "旧记录都补上了 family");
+    let odd: String = s.conn().query_row("SELECT family FROM executions WHERE id = 'ex_odd'", [], |r| r.get(0)).unwrap();
+    assert_eq!(odd, "?");
+    let argv: String = s.conn().query_row("SELECT argv FROM executions WHERE id <> 'ex_odd' LIMIT 1", [], |r| r.get(0)).unwrap();
+    let fam: String = s.conn().query_row("SELECT family FROM executions WHERE id <> 'ex_odd' LIMIT 1", [], |r| r.get(0)).unwrap();
+    assert_eq!(fam, aq_core::signature::family(&serde_json::from_str::<Vec<String>>(&argv).unwrap()), "按 argv 归类");
+}
+
 // CASE-STORE-2
 #[test]
 fn one_inflight_per_hash() {
