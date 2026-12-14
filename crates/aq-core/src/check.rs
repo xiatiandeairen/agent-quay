@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::admit::{admit, AdmitResult, Demand, Item, Ledger, SysSample};
+use crate::admit::{admit, small, AdmitResult, Demand, Item, Ledger, SysSample};
 use crate::capacity::{Capacity, Limits};
 use crate::model::{AccountRow, DeviceRow, ExecStatus, ExecView, HoldStatus, HoldView, ReclaimReason};
 
@@ -128,6 +128,7 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Running && !interrupted.contains(&e.id.as_str())) {
         if let Some(r) = &e.res {
             l.add_exec(r, p.group_mem_mb.get(&e.id).copied().unwrap_or(0));
+            l.big += i64::from(!small(r, e.est_s));
         }
     }
     for d in &s.devices {
@@ -147,22 +148,24 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
 }
 
 /// 排队项：已评估的 queued 执行 + 还没分配的 waiting 借用，按到达时间（同时到达按 id）。
-fn queue(s: &Snapshot, actions: &[Action]) -> Vec<Item> {
-    let mut v: Vec<(i64, String, Demand)> = vec![];
+/// 执行的已等时长从提交时刻算（CASE-QUEUE-15）。
+fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
+    let mut v: Vec<(i64, Item)> = vec![];
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
         if let Some(r) = e.res {
-            v.push((e.submitted_at, e.id.clone(), Demand::Exec(r)));
+            let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
+            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue }));
         }
     }
     let allocated: Vec<&str> = s.devices.iter().map(|d| d.hold_id.as_str()).collect();
     for h in s.holds.iter().filter(|h| h.status == HoldStatus::Waiting) {
         let respawn = actions.contains(&Action::RespawnHold(h.id.clone()));
         if respawn || !allocated.contains(&h.id.as_str()) {
-            v.push((h.requested_at, h.id.clone(), Demand::Hold(h.request.clone())));
+            v.push((h.requested_at, Item { id: h.id.clone(), demand: Demand::Hold(h.request.clone()), small: false, overdue: false }));
         }
     }
-    v.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    v.into_iter().map(|(_, id, demand)| Item { id, demand }).collect()
+    v.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
+    v.into_iter().map(|(_, it)| it).collect()
 }
 
 pub fn plan(s: &Snapshot, p: &Probes, cap: &Capacity, lim: &Limits) -> Plan {
@@ -170,7 +173,7 @@ pub fn plan(s: &Snapshot, p: &Probes, cap: &Capacity, lim: &Limits) -> Plan {
     recover_execs(s, p, &mut actions);
     reclaim_holds(s, p, lim, &mut actions);
     let l = ledger(s, p, &actions, cap);
-    let admit = admit(&queue(s, &actions), l, cap, &p.sys);
+    let admit = admit(&queue(s, &actions, lim), l, cap, &p.sys);
     Plan { actions, admit }
 }
 

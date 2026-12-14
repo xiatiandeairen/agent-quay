@@ -60,7 +60,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 | `waiting_for` 含 `mem_pressure` | 机器内存吃紧，压力回落后自动开始；`mem_pressure_s` 是已持续的秒数。持续太久会带 `message`，照它处理：你不再用的借用先 `aq release`；aq 以外占内存大的进程列给用户，由用户决定关不关 |
 | 带 `blocked_by` | 你要的资源被排在前面的 `<id>` 占着，它开始后就轮到你，接着等即可 |
 | `rejected` + `usage` | 写法不对（缺 `--`、设备类型拼错、id 不存在），改调用 |
-| `rejected` + `unschedulable` | 读 `message`：缺系统版本或镜像 → 把 message 里的安装命令告诉用户，用户同意后用 `aq run -- <安装命令>` 安装，装好再借；版本和机型配不上 → 按 message 换机型或版本重借；其余（超过整机容量、真机比登记的多）等不到，告诉用户 |
+| `rejected` + `unschedulable` | 读 `message`：缺系统版本或镜像 → 把 message 里的安装命令告诉用户，用户同意后用 `aq run -- <安装命令>` 安装，装好再借；版本和机型配不上 → 按 message 换机型或版本重借；其余（超过本机物理内存、真机比登记的多）等不到，告诉用户 |
 | `rejected` + `device_unavailable` | 登记过的真机此刻连不上：把 `unavailable[].name` 和 `why` 告诉用户，请用户连上后再借 |
 | 拒绝结果带 `undeclared`、`config_snippet` | 有已连接但没登记的真机：把它们的名字和 `config_snippet` 给用户，由用户决定登记哪台、删掉不想借出的再粘进 config.toml |
 | 查借用时带 `missing` | 列出的设备已被 aq 以外删掉（如模拟器服务被重置）；借用还在，`aq release` 后重新借 |

@@ -6,6 +6,8 @@ use crate::model::DeviceType;
 pub struct Capacity {
     pub heavy_slots: i64,
     pub mem_mb: i64,
+    /// 物理内存（MB），读不到为 0。执行的需求超过它与 `mem_mb` 中较大的一个才拒绝（CASE-EST-9）。
+    pub physical_mem_mb: i64,
     pub disk_floor_mb: i64,
     /// 同时存在的 iOS 模拟器加 Android 实例最多几台（浏览器会话不算，CASE-HOLD-12）。
     pub sim_slots: i64,
@@ -63,6 +65,7 @@ impl Default for Capacity {
         Capacity {
             heavy_slots: 2,
             mem_mb: 28 * 1024,
+            physical_mem_mb: 0,
             disk_floor_mb: 50 * 1024,
             sim_slots: 4,
             ios_sim_mem_mb: 3 * 1024,
@@ -85,10 +88,18 @@ pub struct Limits {
     /// 超时下限 30 分钟、上限 2 小时。
     pub timeout_min_s: i64,
     pub timeout_max_s: i64,
+    /// 排头等内存多久后可以单独放行：10 分钟（CASE-QUEUE-15）。假设：模拟里不为吞吐调短，按上线后 aq.log 复核。
+    pub alone_after_ms: i64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { idle_reclaim_ms: 30 * 60 * 1000, default_hold_ms: 3600 * 1000, timeout_min_s: 1800, timeout_max_s: 7200 }
+        Limits {
+            idle_reclaim_ms: 30 * 60 * 1000,
+            default_hold_ms: 3600 * 1000,
+            timeout_min_s: 1800,
+            timeout_max_s: 7200,
+            alone_after_ms: 10 * 60 * 1000,
+        }
     }
 }

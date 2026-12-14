@@ -2,7 +2,7 @@
 
 use std::fs::File;
 
-use aq_core::admit::{unschedulable, Demand};
+use aq_core::admit::{unschedulable, Demand, Via};
 use aq_core::model::ExecStatus;
 use aq_core::ports::Procs;
 use aq_store::{ExecRow, Finish, Store};
@@ -22,7 +22,7 @@ fn crash_point(name: &str) {
 }
 
 enum Step {
-    Started(Box<Gate>),
+    Started(Box<Gate>, Via),
     Stop,
     /// 没放行：在等的资源类，只因排头预留没放行时另带排头 id。
     Wait {
@@ -49,7 +49,7 @@ fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<()>> 
         }
         return Ok(None);
     }
-    store.tx(|c| aq_store::set_estimate(c, &e.id, &est.res, est.timeout_s))?;
+    store.tx(|c| aq_store::set_estimate(c, &e.id, &est.res, est.known_est_s(), est.timeout_s))?;
     Ok(Some(()))
 }
 
@@ -60,10 +60,10 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
         return Ok(Step::Stop);
     }
     let adm = &ck.plan.admit;
-    if !adm.admitted.iter().any(|a| a.id == e.id) {
+    let Some(via) = adm.admitted.iter().find(|a| a.id == e.id).map(|a| a.via) else {
         let (kinds, head) = Waited::of(adm, &e.id);
         return Ok(Step::Wait { kinds, head });
-    }
+    };
     let log = ctx.dirs.log_file(&e.id);
     let env = [("AQ_EXECUTION_ID", e.id.clone())];
     let launch = Launch { exe: &ctx.exe, argv: &e.argv, cwd: std::path::Path::new(&e.cwd), log: &log, env: &env, nice: ctx.config.nice };
@@ -96,7 +96,7 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
     if !aq_store::mark_running(c, &e.id, now, gate.pid(), start)? {
         return Ok(Step::Stop); // 闸门随 gate 丢弃而关闭，命令从未执行
     }
-    Ok(Step::Started(Box::new(gate)))
+    Ok(Step::Started(Box::new(gate), via))
 }
 
 /// 排队直到放行；返回闸门。
@@ -105,11 +105,16 @@ fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
     let mut waited = Waited::default();
     loop {
         match store.tx(|c| try_start(ctx, c, e))? {
-            Step::Started(mut g) => {
+            Step::Started(mut g, via) => {
                 crash_point("after_commit");
                 g.open().map_err(AppError::Fatal)?;
                 waited.log_admitted(ctx, &e.id);
-                ctx.log_transition(&e.id, "queued", "running", "admitted");
+                let why = match via {
+                    Via::Normal => "admitted".to_string(),
+                    // CASE-QUEUE-15：事后按这一行统计单独放行的次数和已等时长
+                    Via::Alone => format!("admitted_alone after {}s waiting for memory", (ctx.now() - e.submitted_at) / 1000),
+                };
+                ctx.log_transition(&e.id, "queued", "running", &why);
                 return Ok(Some(*g));
             }
             Step::Stop => return Ok(None),

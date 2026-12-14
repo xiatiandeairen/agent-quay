@@ -189,6 +189,8 @@ pub struct ExecView {
     pub started_at: Option<i64>,
     pub res: Option<Resources>,
     pub timeout_s: Option<i64>,
+    /// 评估出的预计时长（秒），放行时判小任务用；旧记录为空。
+    pub est_s: Option<i64>,
     pub pgid: Option<ProcId>,
     /// 命令原文：参数里带着借到的设备 id 时刷新该借用（CASE-RECLAIM-10）。
     pub argv: Vec<String>,

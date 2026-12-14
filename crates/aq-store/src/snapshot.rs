@@ -20,6 +20,7 @@ pub fn snapshot(c: &Connection, now_ms: i64) -> Result<Snapshot> {
             started_at: e.started_at,
             res: e.res,
             timeout_s: e.timeout_s,
+            est_s: e.est_s,
             argv: e.argv,
         })
         .collect();

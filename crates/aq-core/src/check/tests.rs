@@ -9,6 +9,7 @@ fn ex(id: &str, status: ExecStatus, at: i64) -> ExecView {
         started_at: None,
         res: Some(Resources { heavy: true, mem_mb: 1000 }),
         timeout_s: Some(1800),
+        est_s: Some(600),
         pgid: None,
         argv: vec![],
     }

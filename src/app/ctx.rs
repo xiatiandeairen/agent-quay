@@ -45,6 +45,7 @@ impl Tuning {
             default_hold_ms: env_i64("AQ_T_DEFAULT_HOLD_S").map_or(d.default_hold_ms, |s| s * 1000),
             timeout_min_s: env_i64("AQ_T_TIMEOUT_MIN_S").unwrap_or(d.timeout_min_s),
             timeout_max_s: env_i64("AQ_T_TIMEOUT_MAX_S").unwrap_or(d.timeout_max_s),
+            alone_after_ms: env_i64("AQ_T_ALONE_AFTER_S").map_or(d.alone_after_ms, |s| s * 1000),
         };
         let t = Tuning {
             poll: Duration::from_millis(env_i64("AQ_T_POLL_MS").unwrap_or(1000) as u64),

@@ -20,6 +20,8 @@ pub struct ExecRow {
     pub content_changed: Option<bool>,
     pub res: Option<Resources>,
     pub timeout_s: Option<i64>,
+    /// 评估出的预计时长（秒）；还没评估、首次见到（没有实测可依）或版本 4 之前的旧记录为空。
+    pub est_s: Option<i64>,
     pub submitted_at: i64,
     pub started_at: Option<i64>,
     pub finished_at: Option<i64>,
@@ -32,7 +34,7 @@ pub struct ExecRow {
 }
 
 const COLS: &str = "id, status, cwd, argv, profile_key, fingerprint, content_changed, heavy, mem_mb, \
-timeout_s, submitted_at, started_at, finished_at, pgid, pgid_started_at, cancel_requested, exit_code, peak_mem_mb, cpu_avg_cores";
+timeout_s, submitted_at, started_at, finished_at, pgid, pgid_started_at, cancel_requested, exit_code, peak_mem_mb, cpu_avg_cores, est_s";
 
 fn bad(what: &str, v: &str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, format!("{what}: {v}").into())
@@ -65,6 +67,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<ExecRow> {
         exit_code: r.get(16)?,
         peak_mem_mb: r.get(17)?,
         cpu_avg_cores: r.get(18)?,
+        est_s: r.get(19)?,
     })
 }
 
@@ -109,10 +112,10 @@ fn changed(n: usize, id: &str, what: &str) -> Result<bool> {
     Ok(n == 1)
 }
 
-pub fn set_estimate(c: &Connection, id: &str, r: &Resources, timeout_s: i64) -> Result<bool> {
+pub fn set_estimate(c: &Connection, id: &str, r: &Resources, est_s: Option<i64>, timeout_s: i64) -> Result<bool> {
     let n = c.execute(
-        "UPDATE executions SET heavy = ?2, mem_mb = ?3, timeout_s = ?4 WHERE id = ?1 AND status = 'queued'",
-        params![id, r.heavy as i64, r.mem_mb, timeout_s],
+        "UPDATE executions SET heavy = ?2, mem_mb = ?3, timeout_s = ?4, est_s = ?5 WHERE id = ?1 AND status = 'queued'",
+        params![id, r.heavy as i64, r.mem_mb, timeout_s, est_s],
     )?;
     changed(n, id, "set_estimate")
 }

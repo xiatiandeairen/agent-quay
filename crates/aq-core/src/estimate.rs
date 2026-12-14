@@ -36,6 +36,13 @@ pub struct Estimate {
     pub source: Source,
 }
 
+impl Estimate {
+    /// 有实测可依的预计时长；首次见到时是全机中位数，不代表这条命令，不写进账本（判小任务用，CASE-QUEUE-15）。
+    pub fn known_est_s(&self) -> Option<i64> {
+        (self.source != Source::FirstSeen).then_some(self.est_s)
+    }
+}
+
 const HISTORY: usize = 20;
 /// 平均占用不低于这么多核算重任务（估计与运行中纠正共用）。
 pub const HEAVY_CORES: f64 = 2.0;

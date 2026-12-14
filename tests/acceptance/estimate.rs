@@ -61,14 +61,32 @@ fn first_seen_starts_at_once() {
 
 // CASE-EST-9
 #[test]
-fn over_capacity_rejected_unschedulable() {
-    // 先有一次 100M 的实测，再把整机容量调到 64M：按实测记账 120M 超过整机，永远满足不了
+fn over_physical_memory_rejected_unschedulable() {
+    // 先有一次 100M 的实测，再把容量和物理内存都调到 64M：按实测记账 120M 超过物理内存，永远满足不了
     let e = Env::new();
     e.aq(&["run", "--", "fake-task", "--mem", "100M"]);
     e.write_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"64M\""));
+    e.set_sys_with(serde_json::json!({"mem_total_mb": 64}));
     let r = e.aq(&["run", "--", "fake-task", "--mem", "100M"]);
     assert_eq!((r.code, r.status(), r.one()["reason"].as_str()), (5, "rejected", Some("unschedulable")), "{}", r.stdout);
     assert_eq!(e.q_i64(&format!("SELECT started_at IS NULL FROM executions WHERE id='{}'", r.id())), 1, "CASE-EST-9 从未进入 running");
+}
+
+// CASE-EST-9
+// CASE-QUEUE-15
+#[test]
+fn over_capacity_queues_then_runs_alone() {
+    // 容量 64M、物理内存 36G：记账 120M 超过容量、不超过物理内存 → 排队等内存，等满门槛后单独开始
+    let e = Env::new();
+    e.env("AQ_T_ALONE_AFTER_S", "2");
+    e.aq(&["run", "--", "fake-task", "--mem", "100M"]);
+    e.write_config(&DEFAULT_CONFIG.replace("mem = \"28G\"", "mem = \"64M\""));
+    let r = e.aq(&["run", "--wait", "1", "--", "fake-task", "--mem", "100M"]);
+    assert_eq!(r.status(), "queued", "{}", r.stdout);
+    let s = e.aq(&["status", &r.id()]);
+    assert_eq!(s.one()["waiting_for"], serde_json::json!(["mem"]), "{}", s.stdout);
+    assert_eq!(e.aq(&["status", &r.id(), "--wait", "20"]).status(), "ok");
+    assert!(e.aq_log().contains("admitted_alone after"), "aq.log 记下单独放行：{}", e.aq_log());
 }
 
 // CASE-EST-12

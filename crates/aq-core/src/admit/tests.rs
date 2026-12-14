@@ -7,11 +7,12 @@ fn sys() -> SysSample {
     SysSample { mem_total_mb: 36_000, mem_avail_mb: 30_000, disk_total_mb: 1_000_000, disk_free_mb: 500_000, ..SysSample::default() }
 }
 fn ex(id: &str, heavy: bool, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }) }
+    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }), small: false, overdue: false }
 }
 fn hold(id: &str, devices: Vec<DeviceType>, accounts: &[&str]) -> Item {
     let accounts = accounts.iter().map(|s| s.to_string()).collect();
-    Item { id: id.into(), demand: Demand::Hold(HoldRequest { devices, accounts, exclude: vec![], specs: vec![], for_s: None }) }
+    let demand = Demand::Hold(HoldRequest { devices, accounts, exclude: vec![], specs: vec![], for_s: None });
+    Item { id: id.into(), demand, small: false, overdue: false }
 }
 fn ids(r: &AdmitResult) -> Vec<&str> {
     r.admitted.iter().map(|a| a.id.as_str()).collect()
@@ -123,9 +124,23 @@ fn more_phones_than_list() {
 
 // CASE-EST-9
 #[test]
-fn exec_over_capacity() {
-    let d = Demand::Exec(Resources { heavy: true, mem_mb: 40_000 });
-    assert!(unschedulable(&d, &cap()).is_some());
+fn exec_rejected_only_over_physical_memory() {
+    // 16G 机器：容量 12G。12.6G 超过容量、不超过物理内存 → 排队；17G 超过物理内存 → 拒绝
+    let c = Capacity { mem_mb: 12_288, physical_mem_mb: 16_384, ..cap() };
+    assert!(unschedulable(&Demand::Exec(Resources { heavy: true, mem_mb: 12_900 }), &c).is_none());
+    assert!(unschedulable(&Demand::Exec(Resources { heavy: true, mem_mb: 17_400 }), &c).is_some());
+    // 读不到物理内存、或配置的容量比物理内存还大：按容量判
+    assert!(unschedulable(&Demand::Exec(Resources { heavy: true, mem_mb: 40_000 }), &cap()).is_some());
+    let big_cfg = Capacity { mem_mb: 20_000, physical_mem_mb: 16_384, ..cap() };
+    assert!(unschedulable(&Demand::Exec(Resources { heavy: true, mem_mb: 18_000 }), &big_cfg).is_none());
+}
+
+// CASE-EST-9
+#[test]
+fn hold_still_rejected_over_capacity() {
+    let c = Capacity { mem_mb: 2_000, physical_mem_mb: 16_384, ..cap() };
+    let h = HoldRequest { devices: vec![DeviceType::IosSim], accounts: vec![], exclude: vec![], specs: vec![], for_s: None };
+    assert!(unschedulable(&Demand::Hold(h), &c).is_some());
 }
 
 // CASE-QUEUE-1

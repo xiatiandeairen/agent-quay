@@ -105,6 +105,7 @@ impl Config {
         let cap = Capacity {
             heavy_slots: raw.heavy_slots.unwrap_or(d.heavy_slots),
             mem_mb: size(&raw.mem, aq_core::capacity::default_mem_mb(physical_mb), "mem")?,
+            physical_mem_mb: physical_mb.max(0),
             disk_floor_mb: size(&raw.disk_floor, d.disk_floor_mb, "disk_floor")?,
             sim_slots: raw.sim_slots.unwrap_or_else(|| aq_core::capacity::default_sim_slots(physical_mb)),
             ios_sim_mem_mb: size(&sim_mem, d.ios_sim_mem_mb, "ios-sim.mem")?,

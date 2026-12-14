@@ -1,56 +1,13 @@
-//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务 + 排头保留。
+//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务 + 排头保留
+//! + 久等的排头单独放行。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::capacity::Capacity;
 use crate::model::{DeviceType, HoldRequest, Resources};
 
-/// 放行时可能缺的一类资源。排头缺哪类，后来者就不能用哪类。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Kind {
-    Heavy,
-    Mem,
-    /// 系统报内存压力（warn、critical）或正在往交换区换出：要内存的一律不放行（CASE-QUEUE-5）。
-    MemPressure,
-    /// 同一时间只冷启动一台 iOS 模拟器或 Android 实例（CASE-QUEUE-6）。
-    ColdStart,
-    /// iOS 模拟器加 Android 实例已到台数上限（CASE-HOLD-12）。
-    SimSlots,
-    /// 剩余空间低于底线：只有人删文件才行，不预留给排头（CASE-QUEUE-8）。只挡重任务和新建模拟器。
-    DiskFull,
-    Device(DeviceType),
-    Account(String),
-}
-
-impl Kind {
-    /// 给人看的「在等什么」。
-    pub fn label(&self) -> String {
-        match self {
-            Kind::Heavy => "heavy slot".into(),
-            Kind::Mem => "memory".into(),
-            Kind::MemPressure => "memory pressure to ease".into(),
-            Kind::ColdStart => "previous simulator to finish booting".into(),
-            Kind::SimSlots => "simulator limit".into(),
-            Kind::DiskFull => "disk (needs cleanup)".into(),
-            Kind::Device(t) => format!("device {t}"),
-            Kind::Account(a) => format!("account {a}"),
-        }
-    }
-
-    /// 对外 JSON 的 `waiting_for` 取值（CASE-QUEUE-5、CASE-QUEUE-6）。
-    pub fn code(&self) -> String {
-        match self {
-            Kind::Heavy => "heavy".into(),
-            Kind::Mem => "mem".into(),
-            Kind::MemPressure => "mem_pressure".into(),
-            Kind::ColdStart => "cold_start".into(),
-            Kind::SimSlots => "sim_slots".into(),
-            Kind::DiskFull => "disk_full".into(),
-            Kind::Device(t) => format!("device:{t}"),
-            Kind::Account(a) => format!("account:{a}"),
-        }
-    }
-}
+mod kind;
+pub use kind::Kind;
 
 /// 系统报的内存压力（macOS `kern.memorystatus_vm_pressure_level`：1 正常、2 warn、4 critical）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -106,6 +63,8 @@ pub struct Ledger {
     pub creating: i64,
     /// 已分配的 iOS 模拟器和 Android 实例台数（含创建中、已归还还没删完的）。
     pub sims: i64,
+    /// 运行中的非小任务条数（见 [`small`]）：为 0 时久等的排头才能单独放行（CASE-QUEUE-15）。
+    pub big: i64,
 }
 
 impl Ledger {
@@ -125,16 +84,40 @@ impl Ledger {
     }
 }
 
+/// 小任务的记账内存上限。1G 是假设：模拟里 16G 机器在这组值下饿死、卡死都是 0；按上线后 aq.log 复核。
+pub const SMALL_MEM_MB: i64 = 1024;
+/// 小任务的预计时长上限（秒），与上一条同为假设。
+pub const SMALL_EST_S: i64 = 60;
+
+/// 小任务：记账 ≤ 1G、预计 ≤ 60 秒、不是重任务。预计时长未知（首次见到前的旧记录）不算小。
+pub fn small(r: &Resources, est_s: Option<i64>) -> bool {
+    !r.heavy && r.mem_mb <= SMALL_MEM_MB && est_s.is_some_and(|s| s <= SMALL_EST_S)
+}
+
+/// 这次放行走的是哪条路。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Via {
+    #[default]
+    Normal,
+    /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存（CASE-QUEUE-15）。
+    Alone,
+}
+
 /// 一次放行的结果：真机分到哪几台（按请求顺序，模拟器为 None）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Admission {
     pub id: String,
     pub devices: Vec<(DeviceType, Option<String>)>,
+    pub via: Via,
 }
 
 pub struct Item {
     pub id: String,
     pub demand: Demand,
+    /// 执行是小任务（见 [`small`]）。借用恒为 false。
+    pub small: bool,
+    /// 执行已排队超过单独放行的门槛（`Limits::alone_after_ms`）。借用恒为 false。
+    pub overdue: bool,
 }
 
 struct Need {
@@ -143,12 +126,14 @@ struct Need {
     devices: Vec<DeviceType>,
     accounts: Vec<String>,
     exclude: Vec<String>,
+    small: bool,
 }
 
 fn need_of(d: &Demand, cap: &Capacity) -> Need {
     match d {
-        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], accounts: vec![], exclude: vec![] },
+        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], accounts: vec![], exclude: vec![], small: false },
         Demand::Hold(h) => Need {
+            small: false,
             heavy: false,
             mem: h.devices.iter().map(|t| cap.sim_mem_mb(*t)).sum(),
             devices: h.devices.clone(),
@@ -232,6 +217,7 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
 
 fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     l.heavy += i64::from(n.heavy);
+    l.big += i64::from(!n.small && n.devices.is_empty());
     for (t, d) in n.devices.iter().zip(picked) {
         if let Some(d) = d {
             l.devices.insert(d.clone());
@@ -272,6 +258,22 @@ pub struct AdmitResult {
     pub disk_full: HashMap<String, DiskGap>,
 }
 
+/// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行（CASE-QUEUE-15）。
+/// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
+fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
+    matches!(it.demand, Demand::Exec(_))
+        && it.overdue
+        && l.big == 0
+        && !miss.is_empty()
+        && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
+}
+
+fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n: &Need, picked: Vec<Option<String>>, via: Via) {
+    commit(n, &picked, l, cap);
+    let devices = n.devices.iter().copied().zip(picked).collect();
+    out.admitted.push(Admission { id: it.id.clone(), devices, via });
+}
+
 /// 按到达顺序过一遍队列。`items` 必须已按到达时间排好。
 /// 第一个放不下的是排头：它缺的资源只留给它（CASE-QUEUE-3）。磁盘底线（disk_full）不预留——
 /// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手（CASE-QUEUE-8～10）。
@@ -279,13 +281,16 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
     let mut out = AdmitResult::default();
     let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
     for it in items {
-        let n = need_of(&it.demand, cap);
+        let mut n = need_of(&it.demand, cap);
+        n.small = it.small;
         let (miss, picked) = lacking(&n, &l, cap, sys);
         let head_blocks = reserved.as_ref().filter(|(_, r)| touches(&n, r));
         if miss.is_empty() && head_blocks.is_none() {
-            commit(&n, &picked, &mut l, cap);
-            let devices = n.devices.iter().copied().zip(picked).collect();
-            out.admitted.push(Admission { id: it.id.clone(), devices });
+            admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Normal);
+            continue;
+        }
+        if reserved.is_none() && goes_alone(it, &miss, &l) {
+            admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
             continue;
         }
         if miss.contains(&Kind::DiskFull) {
@@ -310,11 +315,18 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
     out
 }
 
-/// 永远满足不了的需求（超过整机容量、真机比清单多）→ rejected unschedulable。
+/// 永远满足不了的需求 → rejected unschedulable。
+/// 执行只在超过物理内存时拒绝：超过 aq 容量（默认物理内存的 3/4）的排队，等满门槛后单独放行（CASE-EST-9、CASE-QUEUE-15）。
+/// 借用没有单独放行，仍按容量判。真机比清单多、模拟器比台数上限多也拒绝。
 pub fn unschedulable(d: &Demand, cap: &Capacity) -> Option<String> {
     let n = need_of(d, cap);
-    if n.mem > cap.mem_mb {
-        return Some(format!("needs {}MB memory, more than the machine capacity {}MB", n.mem, cap.mem_mb));
+    let (limit, what) = match d {
+        // 配置的 mem 比物理内存还大时按配置判
+        Demand::Exec(_) if cap.physical_mem_mb > cap.mem_mb => (cap.physical_mem_mb, "the machine's physical memory"),
+        _ => (cap.mem_mb, "the machine capacity"),
+    };
+    if n.mem > limit {
+        return Some(format!("needs {}MB memory, more than {what} {limit}MB", n.mem));
     }
     let cold = n.devices.iter().filter(|t| cold_boot(**t)).count() as i64;
     if cold > cap.sim_slots {
@@ -333,5 +345,7 @@ pub fn unschedulable(d: &Demand, cap: &Capacity) -> Option<String> {
     None
 }
 
+#[cfg(test)]
+mod lane_tests;
 #[cfg(test)]
 mod tests;
