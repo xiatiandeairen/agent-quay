@@ -92,3 +92,22 @@ fn real_types_dedup_in_order() {
     use DeviceType::*;
     assert_eq!(real_types(&req(vec![IosSim, AndroidDevice, IosDevice, AndroidDevice])), vec![AndroidDevice, IosDevice]);
 }
+
+// CASE-HOLD-20
+#[test]
+fn judge_named_device_must_be_declared_and_usable() {
+    use crate::devspec::DeviceSpec;
+    use DeviceType::IosDevice as I;
+    let named = |id: &str| HoldRequest { specs: vec![DeviceSpec { id: Some(id.into()), ..DeviceSpec::default() }], ..req(vec![I]) };
+    let scan = vec![seen(I, "p1", None), seen(I, "p2", Some("Developer Mode is off")), seen(I, "own", None)];
+    let c = cap(&["p1", "p2"]);
+    assert!(judge(&named("p1"), &c, &[(I, Ok(scan.clone()))]).reject.is_none());
+    let v = judge(&named("own"), &c, &[(I, Ok(scan.clone()))]);
+    let (reason, msg) = v.reject.unwrap();
+    assert_eq!(reason, Reason::Unschedulable, "没登记的不借，指定了也一样");
+    assert!(msg.contains("not declared"), "{msg}");
+    assert!(v.snippet.is_some_and(|s| s.contains("own")), "连着的未登记设备给出配置片段");
+    let (reason, msg) = judge(&named("p2"), &c, &[(I, Ok(scan))]).reject.unwrap();
+    assert_eq!(reason, Reason::DeviceUnavailable);
+    assert!(msg.contains("Developer Mode is off"), "{msg}");
+}

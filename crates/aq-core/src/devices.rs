@@ -117,6 +117,9 @@ pub fn judge(req: &HoldRequest, cap: &Capacity, scans: &[(DeviceType, Result<Vec
         let want = req.devices.iter().filter(|d| *d == t).count();
         let usable = declared.len() - down.len();
         if v.reject.is_none() {
+            v.reject = named_miss(req, *t, declared, &down);
+        }
+        if v.reject.is_none() {
             if want > declared.len() {
                 v.reject = Some((Reason::Unschedulable, format!("needs {want} {t}, only {} declared", declared.len())));
             } else if want > usable {
@@ -134,6 +137,21 @@ pub fn judge(req: &HoldRequest, cap: &Capacity, scans: &[(DeviceType, Result<Vec
         v.undeclared.clear();
     }
     v
+}
+
+/// 指定了 id 的真机：没登记 → unschedulable（只借登记过的，指定了也一样）；登记了但此刻不可用 → device_unavailable（CASE-HOLD-20）。
+fn named_miss(req: &HoldRequest, t: DeviceType, declared: &[String], down: &[Unavailable]) -> Option<(Reason, String)> {
+    let named = req.devices.iter().enumerate().filter(|(_, d)| **d == t).filter_map(|(i, _)| req.spec(i).id);
+    for id in named {
+        if !declared.contains(&id) {
+            let msg = format!("{t} {id} is not declared under [{t}] ids in config.toml; aq only lends declared devices");
+            return Some((Reason::Unschedulable, msg));
+        }
+        if let Some(d) = down.iter().find(|d| d.id == id) {
+            return Some((Reason::DeviceUnavailable, format!("{t} {id} ({}) is not available right now: {}", d.name, d.why)));
+        }
+    }
+    None
 }
 
 /// 可整段替换进 config.toml 的配置：已声明的 + 新发现的。没有新发现的设备时为 None。

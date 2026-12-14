@@ -312,3 +312,48 @@ fn below_floor_first_seen_light_runs() {
     assert_eq!(ids(&r), vec!["first_seen"]);
     assert_eq!(r.waiting_for["measured_heavy"], vec![Kind::DiskFull]);
 }
+
+fn named_phone(id: &str, phone: &str) -> Item {
+    let spec = crate::devspec::DeviceSpec { id: Some(phone.into()), ..Default::default() };
+    let demand = Demand::Hold(HoldRequest {
+        devices: vec![DeviceType::IosDevice],
+        accounts: vec![],
+        exclude: vec![],
+        specs: vec![spec],
+        for_s: None,
+    });
+    Item { id: id.into(), demand, small: false, overdue: false }
+}
+
+// CASE-HOLD-20
+#[test]
+fn named_phone_is_the_one_lent_and_only_it_is_reserved() {
+    let c = Capacity { ios_devices: vec!["p1".into(), "p2".into()], ..Capacity::default() };
+    let r = admit(&[named_phone("a", "p2")], Ledger::default(), &c, &sys());
+    assert_eq!(r.admitted[0].devices, vec![(DeviceType::IosDevice, Some("p2".to_string()))], "借到指定的那台，不按配置顺序挑 p1");
+    // p2 被借着：指定 p2 的等它，借任意一台的照常拿到 p1
+    let l = Ledger { devices: ["p2".to_string()].into(), ..Ledger::default() };
+    let items = vec![named_phone("a", "p2"), hold("b", vec![DeviceType::IosDevice], &[])];
+    let r = admit(&items, l, &c, &sys());
+    assert_eq!(ids(&r), vec!["b"]);
+    assert_eq!(r.admitted[0].devices, vec![(DeviceType::IosDevice, Some("p1".to_string()))]);
+    assert_eq!(r.waiting_for["a"], vec![Kind::DeviceId("p2".into())]);
+    assert_eq!(Kind::DeviceId("p2".into()).code(), "device:p2");
+}
+
+// CASE-HOLD-20
+#[test]
+fn named_phone_wins_over_unnamed_in_the_same_request() {
+    let c = Capacity { ios_devices: vec!["p1".into(), "p2".into()], ..Capacity::default() };
+    let spec = |id: Option<&str>| crate::devspec::DeviceSpec { id: id.map(String::from), ..Default::default() };
+    let req = HoldRequest {
+        devices: vec![DeviceType::IosDevice, DeviceType::IosDevice],
+        accounts: vec![],
+        exclude: vec![],
+        specs: vec![spec(None), spec(Some("p1"))],
+        for_s: None,
+    };
+    let r = admit(&[Item { id: "h".into(), demand: Demand::Hold(req), small: false, overdue: false }], Ledger::default(), &c, &sys());
+    let got: Vec<Option<String>> = r.admitted[0].devices.iter().map(|d| d.1.clone()).collect();
+    assert_eq!(got, vec![Some("p2".into()), Some("p1".into())], "没指定的那台不抢走指定的 p1，顺序与请求一致");
+}

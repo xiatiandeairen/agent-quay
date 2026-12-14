@@ -7,7 +7,8 @@ const HOLD_EXAMPLES: &str = "Examples:
   aq hold ios-sim                          newest iOS, model from config.toml
   aq hold ios-sim@26.2 ios-sim@26.2        two iOS 26.2 simulators
   aq hold \"ios-sim@26.2:iPhone 16 Pro\" android-emu@35:pixel_7 --account zhang0003
-  aq hold ios-sim --for 3h                 keep it 3 hours (default 1h)";
+  aq hold ios-sim --for 3h                 keep it 3 hours (default 1h)
+  aq hold ios-device:00008150-001A2B3C4D5E that phone (an id from [ios-device] ids in config.toml)";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -55,7 +56,9 @@ pub enum Cmd {
     Hold {
         /// One per device: ios-sim, android-emu, ios-device, android-device, browser, desktop.
         /// Simulators take [@<version>][:<model>]: ios-sim@26.2, "ios-sim@26.2:iPhone 16 Pro", android-emu@35:pixel_7.
-        /// Without them: the newest iOS / the [android-emu] avd, and the model from config.toml
+        /// Without them: the newest iOS / the [android-emu] avd, and the model from config.toml.
+        /// Phones take :<id> to pick one declared in config.toml: ios-device:00008150-001A2B3C4D5E;
+        /// without it, the first free one in the config order
         devices: Vec<String>,
         /// Test account to borrow with the devices; repeat for more
         #[arg(long = "account")]

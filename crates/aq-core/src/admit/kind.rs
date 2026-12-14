@@ -16,6 +16,8 @@ pub enum Kind {
     /// 剩余空间低于底线：只有人删文件才行，不预留给排头（CASE-QUEUE-8）。只挡重任务和新建模拟器。
     DiskFull,
     Device(DeviceType),
+    /// 指定了 id 的那台真机被借着（CASE-HOLD-20）。只占这一台，别人借同类型的其他真机不受影响。
+    DeviceId(String),
     Account(String),
 }
 
@@ -30,6 +32,7 @@ impl Kind {
             Kind::SimSlots => "simulator limit".into(),
             Kind::DiskFull => "disk (needs cleanup)".into(),
             Kind::Device(t) => format!("device {t}"),
+            Kind::DeviceId(d) => format!("device {d}"),
             Kind::Account(a) => format!("account {a}"),
         }
     }
@@ -44,6 +47,7 @@ impl Kind {
             Kind::SimSlots => "sim_slots".into(),
             Kind::DiskFull => "disk_full".into(),
             Kind::Device(t) => format!("device:{t}"),
+            Kind::DeviceId(d) => format!("device:{d}"),
             Kind::Account(a) => format!("account:{a}"),
         }
     }

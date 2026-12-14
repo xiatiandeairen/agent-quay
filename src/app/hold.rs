@@ -59,6 +59,10 @@ fn parse(a: &HoldArgs) -> AppResult<HoldRequest> {
         devices.push(t);
         specs.push(spec);
     }
+    let mut named = HashSet::new();
+    if let Some(dup) = specs.iter().filter_map(|s| s.id.as_ref()).find(|id| !named.insert(*id)) {
+        return Err(AppError::Usage(format!("device {dup} is named twice; one phone can be lent once")));
+    }
     if specs.iter().all(DeviceSpec::is_default) {
         specs.clear(); // 全是默认时不记，记录与以前一样
     }

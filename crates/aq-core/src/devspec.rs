@@ -1,11 +1,12 @@
 //! 设备参数 `<类型>[@<版本>][:<机型>]`：模拟器可以指定系统版本和机型，不写的取默认（iOS 最新版本、配置机型；Android 配置 AVD 的镜像和机型）。
 //! aq 只把写的和默认的组合起来，组合不了就在提交时拒绝，由调用方决定换什么（CASE-HOLD-13～15、CASE-HOLD-19）。
+//! 真机写 `<类型>:<设备 id>` 指定借哪一台，不写的按配置顺序挑空闲的（CASE-HOLD-20）。
 
 use serde::{Deserialize, Serialize};
 
 use crate::model::DeviceType;
 
-/// 一台模拟器指定的版本和机型；都为 None 时就是默认。
+/// 一台设备指定的东西：模拟器的版本和机型，或真机的设备 id；都为 None 时就是默认。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceSpec {
@@ -13,11 +14,14 @@ pub struct DeviceSpec {
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// 真机指定借哪一台（配置 `ids` 里的 id）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 impl DeviceSpec {
     pub fn is_default(&self) -> bool {
-        self.version.is_none() && self.model.is_none()
+        self.version.is_none() && self.model.is_none() && self.id.is_none()
     }
 }
 
@@ -29,6 +33,8 @@ pub fn takes_spec(t: DeviceType) -> bool {
 fn example(t: DeviceType) -> &'static str {
     match t {
         DeviceType::AndroidEmu => "android-emu@35:pixel_7",
+        DeviceType::IosDevice => "ios-device:00008150-001A2B3C4D5E",
+        DeviceType::AndroidDevice => "android-device:R5CT1234ABC",
         _ => "ios-sim@26.2:iPhone 17 Pro",
     }
 }
@@ -48,6 +54,9 @@ pub fn parse_device(arg: &str) -> Result<(DeviceType, DeviceSpec), String> {
         return Err(format!("more than one @ in {arg}; name one device per argument, e.g. ios-sim@26.2 ios-sim@27.2"));
     }
     let t = DeviceType::parse(ty).ok_or_else(|| format!("unknown device type: {ty} ({TYPES})"))?;
+    if !t.is_virtual() {
+        return real_device(t, arg, version, model);
+    }
     if (version.is_some() || model.is_some()) && !takes_spec(t) {
         return Err(format!("{t} does not take @version or :model; only ios-sim and android-emu do"));
     }
@@ -62,7 +71,19 @@ pub fn parse_device(arg: &str) -> Result<(DeviceType, DeviceSpec), String> {
     if model.is_some_and(|m| m.trim().is_empty()) {
         return Err(format!("empty model in {arg}; write it like {}", example(t)));
     }
-    Ok((t, DeviceSpec { version: version.map(String::from), model: model.map(|m| m.trim().to_string()) }))
+    Ok((t, DeviceSpec { version: version.map(String::from), model: model.map(|m| m.trim().to_string()), id: None }))
+}
+
+/// 真机：不收版本；`:<id>` 指定借哪一台。
+fn real_device(t: DeviceType, arg: &str, version: Option<&str>, id: Option<&str>) -> Result<(DeviceType, DeviceSpec), String> {
+    if version.is_some() {
+        return Err(format!("{t} does not take @version; to pick one phone write its id, like {}", example(t)));
+    }
+    let id = id.map(str::trim);
+    if id.is_some_and(str::is_empty) {
+        return Err(format!("empty device id in {arg}; write it like {}", example(t)));
+    }
+    Ok((t, DeviceSpec { id: id.map(String::from), ..DeviceSpec::default() }))
 }
 
 #[cfg(test)]
@@ -100,6 +121,18 @@ mod tests {
         assert!(err("ios-sim@26.2@27.2").contains("more than one @"));
         assert!(err("ios-sim@abc").contains("not a number"));
         assert!(err("iphone").contains("unknown device type"));
+    }
+
+    // CASE-HOLD-20
+    #[test]
+    fn real_device_takes_an_id() {
+        let id = |s: &str| parse_device(s).map(|(t, sp)| (t, sp.id)).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(id("ios-device:00008150-001A"), (DeviceType::IosDevice, v("00008150-001A")));
+        assert_eq!(id("android-device:R5CT12"), (DeviceType::AndroidDevice, v("R5CT12")));
+        assert_eq!(id("ios-device"), (DeviceType::IosDevice, None));
+        let err = |s: &str| parse_device(s).err().unwrap_or_else(|| panic!("{s} should fail"));
+        assert!(err("ios-device:").contains("empty device id"));
+        assert!(err("ios-device@27:x").contains("does not take @version"));
     }
 
     #[test]

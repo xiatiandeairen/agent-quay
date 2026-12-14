@@ -126,6 +126,8 @@ struct Need {
     heavy: bool,
     mem: i64,
     devices: Vec<DeviceType>,
+    /// 与 devices 一一对应：真机指定了借哪一台时为 Some（CASE-HOLD-20）。
+    ids: Vec<Option<String>>,
     accounts: Vec<String>,
     exclude: Vec<String>,
     small: bool,
@@ -133,12 +135,15 @@ struct Need {
 
 fn need_of(d: &Demand, cap: &Capacity) -> Need {
     match d {
-        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], accounts: vec![], exclude: vec![], small: false },
+        Demand::Exec(r) => {
+            Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], ids: vec![], accounts: vec![], exclude: vec![], small: false }
+        }
         Demand::Hold(h) => Need {
             small: false,
             heavy: false,
             mem: h.devices.iter().map(|t| cap.sim_mem_mb(*t)).sum(),
             devices: h.devices.clone(),
+            ids: (0..h.devices.len()).map(|i| h.spec(i).id).collect(),
             accounts: h.accounts.clone(),
             exclude: h.exclude.clone(),
         },
@@ -156,6 +161,36 @@ fn mem_room(l: &Ledger, cap: &Capacity, sys: &SysSample) -> i64 {
 /// 轻任务、真机、浏览器会话写得少，照常放行，免得小任务陪着等人清理磁盘（2026-11-18 曾等 14、30 分钟）。
 fn writes_much(n: &Need) -> bool {
     n.heavy || n.devices.iter().any(|t| cold_boot(*t))
+}
+
+/// 给每台真机挑一台：指定了 id 的先占那一台，其余按配置顺序挑空闲的（按请求顺序返回，虚拟设备为 None）。
+/// 指定的那台被借着记 DeviceId，没指定的挑不到记 Device（CASE-HOLD-20）。
+fn pick_real(n: &Need, l: &Ledger, cap: &Capacity, miss: &mut BTreeSet<Kind>) -> Vec<Option<String>> {
+    let mut picked: Vec<Option<String>> = vec![None; n.devices.len()];
+    let mut taken: HashSet<String> = HashSet::new();
+    let free = |d: &String, taken: &HashSet<String>| !l.devices.contains(d) && !taken.contains(d) && !n.exclude.contains(d);
+    let named = |i: usize| n.ids.get(i).cloned().flatten();
+    for (i, _) in n.devices.iter().enumerate().filter(|(_, t)| !t.is_virtual()) {
+        let Some(d) = named(i) else { continue };
+        if free(&d, &taken) {
+            taken.insert(d.clone());
+            picked[i] = Some(d);
+        } else {
+            miss.insert(Kind::DeviceId(d));
+        }
+    }
+    for (i, t) in n.devices.iter().enumerate().filter(|(i, t)| !t.is_virtual() && named(*i).is_none()) {
+        match cap.real_devices(*t).iter().find(|d| free(d, &taken)) {
+            Some(d) => {
+                taken.insert(d.clone());
+                picked[i] = Some(d.clone());
+            }
+            None => {
+                miss.insert(Kind::Device(*t));
+            }
+        }
+    }
+    picked
 }
 
 /// 内存类缺口。小任务走快命令通道：只看账面余量，不看实际余量和压力信号（CASE-QUEUE-14）——
@@ -190,24 +225,7 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     if writes_much(n) && sys.disk_free_mb < cap.disk_floor_mb {
         miss.insert(Kind::DiskFull);
     }
-    let mut picked: Vec<Option<String>> = vec![];
-    let mut taken: HashSet<String> = HashSet::new();
-    for t in &n.devices {
-        if t.is_virtual() {
-            picked.push(None);
-            continue;
-        }
-        let free = cap.real_devices(*t).iter().find(|d| !l.devices.contains(*d) && !taken.contains(*d) && !n.exclude.contains(*d));
-        match free {
-            Some(d) => {
-                taken.insert(d.clone());
-                picked.push(Some(d.clone()));
-            }
-            None => {
-                miss.insert(Kind::Device(*t));
-            }
-        }
-    }
+    let picked = pick_real(n, l, cap, &mut miss);
     for a in &n.accounts {
         if l.accounts.contains(a) {
             miss.insert(Kind::Account(a.clone()));
@@ -224,6 +242,7 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
         Kind::ColdStart | Kind::SimSlots => n.devices.iter().any(|t| cold_boot(*t)),
         Kind::DiskFull => false,
         Kind::Device(t) => n.devices.contains(t),
+        Kind::DeviceId(d) => n.ids.iter().flatten().any(|x| x == d),
         Kind::Account(a) => n.accounts.contains(a),
     })
 }
@@ -273,7 +292,7 @@ pub struct AdmitResult {
 
 /// 小任务按常规规则（看压力、实际余量、排头预留）会不会被挡：只为在 aq.log 里记下通道起了作用。
 fn lane_helped(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, reserved: Option<&(String, BTreeSet<Kind>)>) -> bool {
-    let normal = Need { heavy: n.heavy, mem: n.mem, devices: vec![], accounts: vec![], exclude: vec![], small: false };
+    let normal = Need { heavy: n.heavy, mem: n.mem, devices: vec![], ids: vec![], accounts: vec![], exclude: vec![], small: false };
     let mut miss = BTreeSet::new();
     mem_lacking(&normal, l, cap, sys, &mut miss);
     !miss.is_empty() || reserved.is_some_and(|(_, r)| touches(&normal, r))

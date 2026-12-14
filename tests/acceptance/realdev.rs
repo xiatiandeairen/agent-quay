@@ -132,3 +132,38 @@ fn missing_devicectl_rejected_and_sims_never_probe() {
     assert_eq!(e.aq(&["hold", "ios-sim"]).status(), "held");
     assert!(!e.path("dev/devicectl.log").exists(), "不借真机就不探测");
 }
+
+// CASE-HOLD-20
+#[test]
+fn named_phone_is_lent_or_waited_for() {
+    let e = two_phones();
+    ios(&e, &[("phone-1", "Phone 1", "wired"), ("phone-2", "Phone 2", "wired"), ("own", "Own", "wired")]);
+    let a = e.aq(&["hold", "ios-device:phone-2"]);
+    assert_eq!((a.code, a.status()), (0, "held"), "{}", a.stdout);
+    assert_eq!(a.one()["devices"][0]["id"], "phone-2", "借到指定的那台");
+    let b = e.aq(&["hold", "ios-device:phone-2", "--wait", "1"]);
+    assert_eq!(b.status(), "waiting", "{}", b.stdout);
+    assert_eq!(e.aq(&["status", &b.id()]).one()["waiting_for"], json!(["device:phone-2"]));
+    let c = e.aq(&["hold", "ios-device"]);
+    assert_eq!(c.one()["devices"][0]["id"], "phone-1", "只占指定那台，借任意一台的照常拿到另一台：{}", c.stdout);
+    e.aq(&["release", &a.id()]);
+    assert_eq!(e.aq(&["status", &b.id(), "--wait", "20"]).status(), "held", "归还后自动借到");
+
+    let r = e.aq(&["hold", "ios-device:own"]);
+    assert_eq!((r.code, r.one()["reason"].as_str()), (5, Some("unschedulable")), "{}", r.stdout);
+    assert!(r.one()["config_snippet"].as_str().is_some_and(|s| s.contains("own")), "{}", r.stdout);
+    for bad in [&["hold", "ios-device:phone-1", "ios-device:phone-1"][..], &["hold", "ios-device:"][..]] {
+        let r = e.aq(bad);
+        assert_eq!((r.code, r.one()["reason"].as_str()), (3, Some("usage")), "{bad:?}: {}", r.stdout);
+    }
+}
+
+// CASE-HOLD-20
+#[test]
+fn named_phone_not_connected_rejected() {
+    let e = two_phones();
+    ios(&e, &[("phone-1", "Phone 1", "wired")]);
+    let r = e.aq(&["hold", "ios-device:phone-2"]);
+    assert_eq!((r.code, r.one()["reason"].as_str()), (5, Some("device_unavailable")), "{}", r.stdout);
+    assert!(r.one()["message"].as_str().is_some_and(|m| m.contains("phone-2")), "{}", r.stdout);
+}

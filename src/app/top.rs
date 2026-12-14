@@ -100,6 +100,7 @@ fn kind_en(k: &Kind) -> String {
         Kind::SimSlots => "simulator limit".into(),
         Kind::DiskFull => "disk (needs cleanup)".into(),
         Kind::Device(t) => t.to_string(),
+        Kind::DeviceId(d) => d.clone(),
         Kind::Account(a) => format!("account {a}"),
     }
 }
