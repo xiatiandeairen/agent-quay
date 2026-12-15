@@ -1,4 +1,4 @@
-rule: "对外接口（各命令的帮助文本、退出码、JSON 里的状态、设备、原因枚举值）与 docs/interface.txt 一致；docs/interface.txt 变了的改动里，skills/agent-quay/SKILL.md 也要改"
+rule: "对外接口（各命令的帮助文本、退出码、JSON 里的状态、设备、原因枚举值）与 tests/acceptance/interface.txt 一致；tests/acceptance/interface.txt 变了的改动里，skills/agent-quay/SKILL.md 也要改"
 why: "AGENTS.md「对外命令、输出、退出码变了，同一个提交里改 skills/agent-quay/SKILL.md」原来写着「无检查」。agent 靠 SKILL.md 调 aq，接口悄悄变了而文档没跟上，调用方会按旧写法出错。基线文件把「接口变了」变成看得见的 diff"
 type: script
 command: sh .agents/verify/constraints/contract/interface-baseline/check.sh
@@ -10,4 +10,4 @@ gaps:
   - SKILL.md 改了，但改的内容和接口变化对不上：只查「改了」，不查「改对了」，靠审视
   - 提交正文的 BREAKING CHANGE 一行：提交前查不到，不检查
   - 用 AQ_UPDATE_INTERFACE=1 重新生成基线同时随手改一行 SKILL.md：机器挡不住，靠审视
-  - "基线首次引入的这次改动：基准里没有 docs/interface.txt，走「首次引入不要求」，SKILL.md 联动这次没起作用"
+  - "基线首次引入的这次改动：基准里没有 tests/acceptance/interface.txt，走「首次引入不要求」，SKILL.md 联动这次没起作用"

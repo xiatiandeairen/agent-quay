@@ -265,7 +265,7 @@ Under `~/.local/state/aq/` (or `$XDG_STATE_HOME/aq/`). Each `aq run` result incl
 Issues and pull requests are welcome. Before sending a change:
 
 - Run `just check`: format, clippy, tests and size limits must all pass.
-- Behavior that must keep holding is guarded by the rules in [`.agents/verify/constraints/`](.agents/verify/constraints/); what only a real device or session can check is in [`docs/drills.md`](docs/drills.md) (Chinese).
+- Behavior that must keep holding is guarded by the rules in [`.agents/verify/constraints/`](.agents/verify/constraints/).
 - Read [`AGENTS.md`](AGENTS.md) (Chinese) for the scope (what aq does and does not own) and the hard constraints.
 
 ## License

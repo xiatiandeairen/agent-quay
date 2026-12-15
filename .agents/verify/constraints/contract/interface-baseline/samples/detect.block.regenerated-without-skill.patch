@@ -1,7 +1,7 @@
 expect-output: SKILL.md 没改
-diff --git a/docs/interface.txt b/docs/interface.txt
---- a/docs/interface.txt
-+++ b/docs/interface.txt
+diff --git a/tests/acceptance/interface.txt b/tests/acceptance/interface.txt
+--- a/tests/acceptance/interface.txt
++++ b/tests/acceptance/interface.txt
 @@ -11,7 +11,7 @@
    status   Show the machine or the given ids; --wait waits until all finish or time runs out; --top shows a live dashboard
    cancel   Cancel a queued or running execution; for a running one, waits until it has stopped
