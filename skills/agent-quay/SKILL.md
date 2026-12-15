@@ -34,9 +34,9 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 
 ## 借设备和账号
 
-1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。
+1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。要先编译的，编译拿到终态后再借，借期不被排队耗掉。
    - 要特定系统版本或机型时，在设备类型后写 `@版本:机型`，如 `ios-sim@26.2`（写法见 `aq hold --help`）。
-   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借；借长了不白占，没人用 30 分钟照样收回。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
+   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
    - `waiting`：`aq status <借用id> --wait <秒>` 等到 `held`。
    - 真机（`ios-device`、`android-device`）只借用户在 `~/.config/aq/config.toml` 的 `[ios-device]`、`[android-device]` 段 `ids` 里登记过、此刻连得上的（有线或同网无线都算）。没登记的手机可能是用户自用的，aq 不会借出；这个文件只由用户改，你不要改。
    - 要借某一台真机时写 `ios-device:<id>`、`android-device:<id>`（id 是 `ids` 里登记的），不写按配置顺序挑空闲的。那台被别人借着时 `waiting`，`waiting_for` 带 `device:<id>`；没登记的 `rejected unschedulable`，连不上的 `rejected device_unavailable`。
@@ -44,7 +44,7 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
    - xcodebuild 用 `-destination id=<id>`；simctl 用 `<id>`；adb 用 `-s <id>`。
    - browser：`agent-browser --session <id> ...`，aq 已经把这个会话的 Chrome 开好；desktop：`agent-desktop --session <id> ...`，保持默认无窗口模式。
    - 模拟器只用这里返回的：要别的版本、机型或再多一台，都用 `aq hold` 借，用完 release；本机原有、不是 aq 建的模拟器不归你用。浏览器会话由 aq 打开和关闭。
-3. 验证结束立即 `aq release <借用id>`，看到 `released` 才算这一步结束。没还的设备 aq 也会收回（`reclaimed`），那只是兜底，不能代替 release。
+3. 归还：验证结束、转去做别的（改代码、写报告、提交），或要停下等用户（提问、交付、被挡住）时，先 `aq release <借用id>`；之后还要用就重新借。子 agent 借的由它在返回前自己还。完成判据：回合结束前，自己借的每个借用都看到了 `released`。没还的设备 aq 也会收回（`reclaimed`），那只是兜底，不能代替 release。
 
 ## 找回和查看
 
