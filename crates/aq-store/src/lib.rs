@@ -140,7 +140,7 @@ impl Store {
     }
 }
 
-/// 迁移后的结构（建表语句），用于和 docs/schema.sql 比对。
+/// 迁移后的结构（建表语句），用于和 crates/aq-store/schema.sql 比对。
 pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
     let mut st = conn.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type, name")?;
     let rows = st.query_map([], |r| r.get::<_, String>(0))?;

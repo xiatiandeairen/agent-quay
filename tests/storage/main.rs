@@ -24,15 +24,15 @@ fn rejected(c: &Conn, sql: &str) {
 
 const EXEC: &str = "INSERT INTO executions (id, hash, status, cwd, argv, profile_key, submitted_at";
 
-// 文档与迁移文件一致性检查
+// schema.sql 与迁移后的结构一致
 #[test]
-fn schema_matches_docs_schema_sql() {
+fn schema_matches_schema_sql() {
     let (_d, s) = fresh();
     let mem = Conn::open_in_memory().unwrap();
-    mem.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/schema.sql")).unwrap()).unwrap();
+    mem.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/crates/aq-store/schema.sql")).unwrap()).unwrap();
     let a = aq_store::schema_dump(s.conn()).unwrap();
     let b = aq_store::schema_dump(&mem).unwrap();
-    assert_eq!(a, b, "迁移后的结构必须与 docs/schema.sql 一致");
+    assert_eq!(a, b, "迁移后的结构必须与 crates/aq-store/schema.sql 一致");
 }
 
 #[test]
