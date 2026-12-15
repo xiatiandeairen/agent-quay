@@ -1,6 +1,6 @@
-# 规则 core-pure/no-io-calls 用的 clippy 配置：check.py 用 CLIPPY_CONF_DIR 指到这里，只看下面三类禁用和 unsafe_code。
+# 约束 core-pure/no-io-calls 用的 clippy 配置：check.py 用 CLIPPY_CONF_DIR 指到这里，只看下面三类禁用和 unsafe_code。
 # aq-core 只做判断：不做 IO、不读时间、不起进程、不读环境（AGENTS.md 硬约束）。要用就加 ports 里的 trait，由 aq-sys 实现。
-# 放在规则目录而不是 crates/aq-core/：改代码时改不到它，删掉或清空 crate 里的配置绕不过去。
+# 放在约束目录而不是 crates/aq-core/：改代码时改不到它，删掉或清空 crate 里的配置绕不过去。
 
 disallowed-types = [
     { path = "std::fs::File", reason = "aq-core 不做 IO" },

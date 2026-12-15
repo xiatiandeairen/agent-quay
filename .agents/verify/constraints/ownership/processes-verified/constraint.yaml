@@ -1,4 +1,4 @@
-rule: "aq 只结束自己起的进程：runner 不在时，aq cancel 要先核对进程组组长的进程号和启动时间都对得上才发信号；对不上（进程号已被别的程序复用）就不发；借用者是否退出同样按进程号加启动时间判断"
+constraint: "aq 只结束自己起的进程：runner 不在时，aq cancel 要先核对进程组组长的进程号和启动时间都对得上才发信号；对不上（进程号已被别的程序复用）就不发；借用者是否退出同样按进程号加启动时间判断"
 why: "AGENTS.md 职责范围「别的程序占用的资源：不清理、不结束别人的进程」。进程号会复用，只按进程号发 SIGKILL 会杀掉用户或别的 agent 的进程"
 type: integration
 command: sh .agents/verify/constraints/ownership/processes-verified/check.sh

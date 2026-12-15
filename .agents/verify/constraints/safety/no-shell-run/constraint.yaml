@@ -1,4 +1,4 @@
-rule: "aq run 提交的命令按 argv 原样执行：参数里的 $()、反引号、管道、分号、通配符、变量都原样交给命令，不被 shell 解释；用户自己写 sh -c 时才经 shell"
+constraint: "aq run 提交的命令按 argv 原样执行：参数里的 $()、反引号、管道、分号、通配符、变量都原样交给命令，不被 shell 解释；用户自己写 sh -c 时才经 shell"
 why: "agent 会把文件名、分支名、用户输入拼进参数。aq 若替它包一层 shell，参数里的 $()、; 就会被执行，等于命令注入（OWASP 命令注入：不经 shell 拼接）"
 type: integration
 command: sh .agents/verify/constraints/safety/no-shell-run/check.sh

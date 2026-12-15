@@ -1,5 +1,5 @@
 #!/bin/sh
-# 规则 state/transitions：
+# 约束 state/transitions：
 #   1. ast-grep：改 executions、holds 状态（UPDATE … SET … status =、INSERT INTO）的 SQL 字面量只在 allow.txt 列的文件里。
 #   2. 存储测试：每个写状态的函数 × 每个起始状态 × 每个目标值，结果都在箭头表里，且每个箭头都有函数走得到；撤销和自然结束抢写只生效一个。
 # 退出码：0 过；1 拦；2 检查出错。两部分都跑，2 优先于 1。

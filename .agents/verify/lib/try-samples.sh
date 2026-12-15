@@ -1,16 +1,16 @@
 #!/bin/sh
-# 用规则目录里的样例测这条规则的检查：逐个把样例补丁打到工作区、跑 rule.yaml 的 command、还原，再和文件名里的期望比。
-# 用法（在 git 顶层运行）：sh .agents/verify/lib/try-samples.sh <规则目录> [样例文件名...]
+# 用约束目录里的样例测这条约束的检查：逐个把样例补丁打到工作区、跑 constraint.yaml 的 command、还原，再和文件名里的期望比。
+# 用法（在 git 顶层运行）：sh .agents/verify/lib/try-samples.sh <约束目录> [样例文件名...]
 # 期望：block 要退 1（样例首行写了 `expect-output: <片段>` 时输出还要含这个片段）；pass、gap 要退 0。
 # 退出码：0 全部对上；1 有对不上的；2 用法错、补丁打不上或还原不了（还原不了时立刻停下，工作区要人看）。
-# 前提：工作区里这条规则涉及的文件没有别人在改；样例逐个跑，不并行。
+# 前提：工作区里这条约束涉及的文件没有别人在改；样例逐个跑，不并行。
 set -u
 LC_ALL=C
 export LC_ALL
-dir=${1:?规则目录}
+dir=${1:?约束目录}
 shift
-cmd=$(sed -n 's/^command: *//p' "$dir/rule.yaml")
-[ -n "$cmd" ] || { echo "$dir: rule.yaml 没有 command" >&2; exit 2; }
+cmd=$(sed -n 's/^command: *//p' "$dir/constraint.yaml")
+[ -n "$cmd" ] || { echo "$dir: constraint.yaml 没有 command" >&2; exit 2; }
 if [ $# -gt 0 ]; then list=$*; else list=$(ls "$dir/samples"); fi
 fail=0
 for s in $list; do

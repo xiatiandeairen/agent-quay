@@ -1,4 +1,4 @@
-rule: "非测试代码里起子进程不经 shell：不用字面量 sh、bash、zsh（含 /bin/、/usr/bin/ 路径）当程序名，不给子进程传 \"-c\" 及 \"-lc\"、\"-ec\" 这类合并写法"
+constraint: "非测试代码里起子进程不经 shell：不用字面量 sh、bash、zsh（含 /bin/、/usr/bin/ 路径）当程序名，不给子进程传 \"-c\" 及 \"-lc\"、\"-ec\" 这类合并写法"
 why: "aq 调 simctl、adb、emulator、agent-browser 时会把设备名、会话名、路径放进参数；经 shell 拼接，这些值里的特殊字符就会被执行（OWASP 命令注入）。行为测试只覆盖 aq run，这条守住其余起进程的地方"
 type: lint
 command: sh .agents/verify/constraints/safety/no-shell-spawn/check.sh

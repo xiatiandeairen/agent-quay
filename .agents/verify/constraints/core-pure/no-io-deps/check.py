@@ -1,4 +1,4 @@
-"""规则 core-pure/no-io-deps：读 cargo metadata 给出的 aq-core 直接依赖（按真实包名，`package =` 改名的也认得），
+"""约束 core-pure/no-io-deps：读 cargo metadata 给出的 aq-core 直接依赖（按真实包名，`package =` 改名的也认得），
 普通依赖和 build 依赖只能是 allow.txt 列的 crate。
 用法：python3 -I check.py [metadata.json]（不给文件就在 git 顶层跑 cargo metadata --no-deps：只读清单，不解析、不改 Cargo.lock）。
 退出码：0 过；1 拦（有不在清单里的依赖，或找不到 aq-core）；2 检查出错（cargo metadata 失败、输出解析不了）。"""

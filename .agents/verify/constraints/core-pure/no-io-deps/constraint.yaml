@@ -1,4 +1,4 @@
-rule: "aq-core 的直接普通依赖和 build 依赖（按 cargo metadata 给出的真实包名）只能是 allow.txt 列的 crate：blake3、serde、serde_json；dev 依赖不管"
+constraint: "aq-core 的直接普通依赖和 build 依赖（按 cargo metadata 给出的真实包名）只能是 allow.txt 列的 crate：blake3、serde、serde_json；dev 依赖不管"
 why: "AGENTS.md 硬约束「aq-core 不做 IO、不读时间、不起进程，要用就加 ports 里的 trait，由 aq-sys 实现」：业务判断全在 aq-core，靠它纯才能用属性测试、单元测试把放行和收回的规则测透。引进一个带 IO 的 crate 是破坏它最省事的路"
 type: script
 command: python3 -I .agents/verify/constraints/core-pure/no-io-deps/check.py

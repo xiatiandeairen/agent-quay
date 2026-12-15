@@ -1,4 +1,4 @@
-rule: "对外接口（各命令的帮助文本、退出码、JSON 里的状态、设备、原因枚举值）与 tests/acceptance/interface.txt 一致；tests/acceptance/interface.txt 变了的改动里，skills/agent-quay/SKILL.md 也要改"
+constraint: "对外接口（各命令的帮助文本、退出码、JSON 里的状态、设备、原因枚举值）与 tests/acceptance/interface.txt 一致；tests/acceptance/interface.txt 变了的改动里，skills/agent-quay/SKILL.md 也要改"
 why: "AGENTS.md「对外命令、输出、退出码变了，同一个提交里改 skills/agent-quay/SKILL.md」原来写着「无检查」。agent 靠 SKILL.md 调 aq，接口悄悄变了而文档没跟上，调用方会按旧写法出错。基线文件把「接口变了」变成看得见的 diff"
 type: script
 command: sh .agents/verify/constraints/contract/interface-baseline/check.sh

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 规则 contract/interface-baseline：
+# 约束 contract/interface-baseline：
 #   1. 跑 interface::interface_matches_baseline：现在的帮助文本、退出码、枚举值和 tests/acceptance/interface.txt 一致。
 #   2. tests/acceptance/interface.txt 相对基准提交（AQ_VERIFY_BASE；不给就是 HEAD 与 main 的分叉点）变了（含未提交的改动），
 #      skills/agent-quay/SKILL.md 相对同一基准也要变；基准里还没有 tests/acceptance/interface.txt 时是首次引入，不要求。

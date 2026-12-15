@@ -1,4 +1,4 @@
-rule: "aq 的帮助、用法错误、配置错误提示和一次完整生命周期（排队、运行、借还、收回）写出的 stdout、stderr、aq.log 里没有中日韩文字和全角标点；用户传进来的路径和参数原样回显的除外"
+constraint: "aq 的帮助、用法错误、配置错误提示和一次完整生命周期（排队、运行、借还、收回）写出的 stdout、stderr、aq.log 里没有中日韩文字和全角标点；用户传进来的路径和参数原样回显的除外"
 why: "aq 的输出给全球用户和 agent 解析，只用英文；代码注释是中文，最容易把中文带进输出"
 type: integration
 command: sh .agents/verify/constraints/contract/english-output/check.sh

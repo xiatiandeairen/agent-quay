@@ -1,4 +1,4 @@
-"""规则 core-pure/no-io-calls：对 aq-core 的非测试代码跑 clippy，本目录 clippy.toml 列的 IO、时间、进程、环境 API
+"""约束 core-pure/no-io-calls：对 aq-core 的非测试代码跑 clippy，本目录 clippy.toml 列的 IO、时间、进程、环境 API
 和 unsafe 一律报出来。CLIPPY_CONF_DIR 指到本目录：仓库里任何 clippy.toml 都替换不了这份清单；
 --force-warn：源码里的 #[allow(...)] / #[expect(...)] 压不住。
 用法：在 git 顶层 python3 -I check.py。
@@ -9,7 +9,7 @@ NAME = 'core-pure/no-io-calls'
 LINTS = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::disallowed_macros', 'unsafe_code']
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not os.path.isfile(os.path.join(HERE, 'clippy.toml')):
-    print(f'{NAME}: 规则目录里没有 clippy.toml', file=sys.stderr)
+    print(f'{NAME}: 约束目录里没有 clippy.toml', file=sys.stderr)
     sys.exit(2)
 args = ['cargo', 'clippy', '-p', 'aq-core', '--lib', '--message-format=json', '--']
 for l in LINTS:

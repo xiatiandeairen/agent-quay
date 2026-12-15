@@ -1,5 +1,5 @@
 #!/bin/sh
-# 规则 state/truthful-status：跑退出码映射的单元测试和各种结局的验收测试（真进程、假设备）。
+# 约束 state/truthful-status：跑退出码映射的单元测试和各种结局的验收测试（真进程、假设备）。
 # 退出码：0 过；1 拦（任一点名测试失败、被忽略或没执行）；2 检查出错（编译不过）。判定见 ../../../lib/named-tests.sh。
 L="$(dirname "$0")/../../../lib/named-tests.sh"
 N=state/truthful-status

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 规则 store/durable-upgradable：
+# 约束 store/durable-upgradable：
 #   1. 迁移只做加法：最新发布 tag（v* 按版本排序取最新）里的 crates/aq-store/migrations/ 每个文件，现在内容一字不差还在。
 #   2. 夹具冻结：基准提交（AQ_VERIFY_BASE；不给就是 HEAD 与 main 的分叉点）里 tests/storage/fixtures/ 下的每个文件，现在一字不差还在。
 #   3. 跑存储测试：新库的模式、各发布版本的账本升级（含进行中的执行和借用、同类归类补齐）、更新版本的账本被拒、强杀不留半截。

@@ -1,5 +1,5 @@
-"""用 ast-grep 扫 Rust 源码，供各 lint 规则的 check.sh 调用。
-用法：python3 -I sg-scan.py <规则名> <ast-grep 规则文件> <允许清单文件或 -> <路径>...
+"""用 ast-grep 扫 Rust 源码，供各 lint 约束的 check.sh 调用。
+用法：python3 -I sg-scan.py <约束名> <ast-grep 约束文件> <允许清单文件或 -> <路径>...
 允许清单：每行一个相对 git 顶层的文件路径（整个文件命中都不算违反），或「路径<TAB>命中原文的第一行」（只放过这一处），
 # 开头是注释。
 退出码：0 过；1 拦（有命中，或有 ast-grep-ignore 豁免注释，或要扫的路径不存在、一个 .rs 都没有）；2 检查出错（ast-grep 没装、出错）。

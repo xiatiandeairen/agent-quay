@@ -1,4 +1,4 @@
-rule: "aq-core 的非测试代码不调用文件、网络、时间、进程、线程、环境变量、标准输入输出的 API，也不写 unsafe；清单见本目录 clippy.toml"
+constraint: "aq-core 的非测试代码不调用文件、网络、时间、进程、线程、环境变量、标准输入输出的 API，也不写 unsafe；清单见本目录 clippy.toml"
 why: "AGENTS.md 硬约束「aq-core 不做 IO、不读时间、不起进程，要用就加 ports 里的 trait，由 aq-sys 实现」：放行和收回的判断全在 aq-core，靠它纯才能用属性测试和单元测试把这些规则测透（capacity/never-overcommit、lease/exclusive 等都依赖这一点）"
 type: lint
 command: python3 -I .agents/verify/constraints/core-pure/no-io-calls/check.py

@@ -1,4 +1,4 @@
-rule: "执行和借用的状态只沿定义的箭头变：执行 queued→running/cancelled/rejected，running→ok/failed/timeout/interrupted/cancelled；借用 waiting→held/rejected/released，held→released/reclaimed；终态不再变。aq-store 里每个写状态的函数，给任何起始状态、任何参数都走不出这些箭头；写状态的 SQL 只出现在 aq-store 的 exec.rs、hold.rs，且每一条都列在 allow.txt"
+constraint: "执行和借用的状态只沿定义的箭头变：执行 queued→running/cancelled/rejected，running→ok/failed/timeout/interrupted/cancelled；借用 waiting→held/rejected/released，held→released/reclaimed；终态不再变。aq-store 里每个写状态的函数，给任何起始状态、任何参数都走不出这些箭头；写状态的 SQL 只出现在 aq-store 的 exec.rs、hold.rs，且每一条都列在 allow.txt"
 why: "状态是 agent 判断下一步的唯一依据（退出码按状态给），也是收回、重跑的依据：running 被写回 queued 会让命令再跑一遍，held 被写回 waiting 会让设备被再分配一次。只靠调用方「不传错值」守不住，存储函数本身要拒绝（用户 2026-12 定：用测试守，不加数据库触发器）"
 type: integration
 command: sh .agents/verify/constraints/state/transitions/check.sh
