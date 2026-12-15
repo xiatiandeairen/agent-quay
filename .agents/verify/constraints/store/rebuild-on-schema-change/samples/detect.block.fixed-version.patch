@@ -1,0 +1,13 @@
+expect-output: schema_version_follows_schema_sql
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -44,7 +44,7 @@
+ const SCHEMA_SQL: &str = include_str!("../schema.sql");
+ 
+ /// 结构版本（PRAGMA user_version）：schema.sql 内容的 FNV-1a 哈希取低 31 位，避开空库的 0。
+-pub const SCHEMA_VERSION: i64 = schema_hash(SCHEMA_SQL.as_bytes());
++pub const SCHEMA_VERSION: i64 = 6;
+ 
+ const fn schema_hash(b: &[u8]) -> i64 {
+     let mut h: u32 = 0x811c_9dc5;

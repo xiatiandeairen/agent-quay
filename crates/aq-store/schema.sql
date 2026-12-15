@@ -1,4 +1,4 @@
--- 迁移到最新版本后的完整结构（当前版本 3），由测试与 crates/aq-store/migrations/ 比对。
+-- 账本的完整结构，唯一来源。结构版本是本文件内容的哈希：改了它，升级后旧账本整个清空、按它重建（还没有外部用户，不写迁移）。
 CREATE TABLE executions (
   id TEXT PRIMARY KEY,
   hash TEXT,

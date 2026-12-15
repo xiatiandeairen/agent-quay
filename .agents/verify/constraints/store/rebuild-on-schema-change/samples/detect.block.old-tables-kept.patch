@@ -1,0 +1,13 @@
+expect-output: older_ledger_is_rebuilt
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -114,7 +114,7 @@
+         };
+         // 表之间有外键，删表顺序不定：外键检查推迟到提交时，那时表都已删完重建
+         tx.pragma_update(None, "defer_foreign_keys", "ON")?;
+-        for t in &tables {
++        for t in tables.iter().filter(|_| false) {
+             tx.execute_batch(&format!("DROP TABLE \"{}\"", t.replace('"', "\"\"")))?;
+         }
+         tx.execute_batch(SCHEMA_SQL)?;

@@ -87,6 +87,9 @@ impl Ctx {
         let config = Config::load(&dirs.config_file, aq_sys::sysres::physical_mem_mb()).map_err(AppError::Usage)?;
         dirs.ensure().map_err(AppError::Fatal)?;
         let store = Store::open(&dirs.db).map_err(AppError::from)?;
+        if store.rebuilt() {
+            eprintln!("aq: the ledger schema changed; started a fresh ledger at {}", dirs.db.display());
+        }
         let (tuning, limits) = Tuning::from_env();
         let exe = std::env::current_exe().map_err(|e| AppError::Fatal(format!("cannot find the aq executable: {e}")))?;
         let canon = std::fs::canonicalize(&dirs.state).unwrap_or_else(|_| dirs.state.clone());

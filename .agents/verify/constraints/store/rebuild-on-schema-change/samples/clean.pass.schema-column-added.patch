@@ -1,0 +1,13 @@
+diff --git a/crates/aq-store/schema.sql b/crates/aq-store/schema.sql
+--- a/crates/aq-store/schema.sql
++++ b/crates/aq-store/schema.sql
+@@ -38,7 +38,8 @@
+   disk_mb INTEGER NOT NULL,
+   uses_net INTEGER NOT NULL CHECK (uses_net IN (0,1)),
+   est_s INTEGER NOT NULL,
+-  ai_output TEXT NOT NULL
++  ai_output TEXT NOT NULL,
++  note TEXT
+ ) STRICT;
+ 
+ CREATE TABLE holds (

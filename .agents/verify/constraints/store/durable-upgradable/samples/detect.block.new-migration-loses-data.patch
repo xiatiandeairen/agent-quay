@@ -1,9 +1,0 @@
-expect-output: ledger_upgrades
-diff --git a/crates/aq-store/migrations/0005_family.sql b/crates/aq-store/migrations/0005_family.sql
---- a/crates/aq-store/migrations/0005_family.sql
-+++ b/crates/aq-store/migrations/0005_family.sql
-@@ -2,3 +2,4 @@
- -- 旧记录由升级时的代码按 argv 补齐，解析不了的记 '?'（等同没有同类，CASE-STORE-8）。
- ALTER TABLE executions ADD COLUMN family TEXT;
- CREATE INDEX exec_family ON executions(family, finished_at);
-+DELETE FROM hold_accounts;

@@ -10,7 +10,7 @@ clippy:
 test:
     cargo test --workspace
 
-# 红区：迁移夹具、已发布迁移不能改；同一改动里既动实现又删改验收断言要人确认
+# 红区：同一改动里既动实现又删改验收断言要人确认
 guard:
     scripts/guard.sh
 

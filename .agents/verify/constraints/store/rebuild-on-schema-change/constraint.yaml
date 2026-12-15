@@ -1,0 +1,13 @@
+constraint: "账本结构跟着 crates/aq-store/schema.sql 走：结构版本由 schema.sql 的内容决定；库里的版本和当前不一致（不分新旧）时，打开即整个清空、按 schema.sql 重建出完整结构，并告诉调用方重建了；新建的空库不算重建；版本一致的账本原样保留；写到一半被强杀不留半截"
+why: "来自用户决定：「咱们还没有真实客户，先不要考虑迁移代码，直接升级即可」。不写迁移，改结构只改 schema.sql；结构对不上的账本继续用会读写出错、留半截结构，比清空更糟。重建会丢掉排队、运行中的任务和借着的设备，所以要让调用方知道"
+type: integration
+command: sh .agents/verify/constraints/store/rebuild-on-schema-change/check.sh
+skip_when: 这次改动没碰 crates/aq-store/、tests/storage/、src/app/ctx.rs
+update_when: 有了外部用户、升级要保留数据：改回迁移，按那时的结构重写这条约束
+gaps:
+  - 重建后 src/app/ctx.rs 往 stderr 打的那行提示：只测了 Store::rebuilt() 的报告，提示本身删掉也不会被拦
+  - 重建本身被强杀不留半截，靠删表和建表在同一个 IMMEDIATE 事务里，没有测试；强杀测试只覆盖普通写入
+  - 旧账本里有表以外的独立对象（视图）时重建会失败、整体回滚、报错：aq 从没建过视图，不检查
+  - 升级那一刻仍连着旧账本的旧 aq 进程，下一条语句会因结构变了出错：不检查
+  - 断电（不是进程被杀）后 WAL 的持久性：synchronous=NORMAL 下可能丢最后一次提交，不检查，靠 SQLite 本身
+  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

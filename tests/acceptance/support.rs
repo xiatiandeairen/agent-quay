@@ -265,7 +265,7 @@ impl Env {
         c.spawn().expect("spawn aq")
     }
 
-    /// 打开账本（等到 aq 建好库并迁移到最新版本，最多 10 秒；文件刚建出来时表可能还没建完）。
+    /// 打开账本（等到 aq 按当前结构建好库，最多 10 秒；文件刚建出来时表可能还没建完）。
     pub fn db(&self) -> aq_store::Conn {
         let p = self.state().join("aq.db");
         until(10, || p.exists());

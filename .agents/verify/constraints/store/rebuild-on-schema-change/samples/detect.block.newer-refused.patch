@@ -1,0 +1,14 @@
+expect-output: other_version_is_rebuilt_too
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -107,6 +107,9 @@
+         if v == SCHEMA_VERSION {
+             return Ok(false);
+         }
++        if v > SCHEMA_VERSION {
++            return Err(StoreError::Corrupt(format!("database version {v} is newer than {SCHEMA_VERSION}")));
++        }
+         let tables: Vec<String> = {
+             let mut q = tx.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")?;
+             let rows = q.query_map([], |r| r.get(0))?;

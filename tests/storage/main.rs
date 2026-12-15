@@ -1,10 +1,9 @@
 //! 数据存储。
-//! 迁移夹具 tests/storage/fixtures/vN/ 写下后冻结（红区）。
 // 测试代码：断言失败就该 panic 并打印上下文，unwrap/expect/panic 是期望行为
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod rebuild;
 mod transitions;
-mod upgrade;
 
 use aq_store::{Conn, Store};
 
@@ -24,7 +23,7 @@ fn rejected(c: &Conn, sql: &str) {
 
 const EXEC: &str = "INSERT INTO executions (id, hash, status, cwd, argv, profile_key, submitted_at";
 
-// schema.sql 与迁移后的结构一致
+// 建出来的库就是 schema.sql 的结构
 #[test]
 fn schema_matches_schema_sql() {
     let (_d, s) = fresh();
@@ -32,7 +31,7 @@ fn schema_matches_schema_sql() {
     mem.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/crates/aq-store/schema.sql")).unwrap()).unwrap();
     let a = aq_store::schema_dump(s.conn()).unwrap();
     let b = aq_store::schema_dump(&mem).unwrap();
-    assert_eq!(a, b, "迁移后的结构必须与 crates/aq-store/schema.sql 一致");
+    assert_eq!(a, b, "建出来的结构必须与 crates/aq-store/schema.sql 一致");
 }
 
 #[test]
@@ -44,50 +43,6 @@ fn new_db_is_wal_version_and_fk() {
     let fk: i64 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
     let bt: i64 = c.query_row("PRAGMA busy_timeout", [], |r| r.get(0)).unwrap();
     assert_eq!((mode.as_str(), v, fk, bt), ("wal", aq_store::SCHEMA_VERSION, 1, 5000));
-}
-
-#[test]
-fn old_fixture_upgrades_keeping_data() {
-    let d = tempfile::tempdir().unwrap();
-    let p = d.path().join("aq.db");
-    {
-        let c = Conn::open(&p).unwrap();
-        c.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/storage/fixtures/v1/aq.sql")).unwrap())
-            .unwrap();
-        c.pragma_update(None, "user_version", 1).unwrap();
-    }
-    let s = Store::open(&p).unwrap();
-    let n: i64 = s.conn().query_row("SELECT count(*) FROM executions", [], |r| r.get(0)).unwrap();
-    let v: i64 = s.conn().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-    assert_eq!((n, v), (2, aq_store::SCHEMA_VERSION));
-    assert!(aq_store::active_holds(s.conn()).unwrap().iter().any(|h| h.request.devices.len() == 1));
-}
-
-#[test]
-fn upgrade_backfills_family_from_argv() {
-    let d = tempfile::tempdir().unwrap();
-    let p = d.path().join("aq.db");
-    {
-        let c = Conn::open(&p).unwrap();
-        c.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/storage/fixtures/v1/aq.sql")).unwrap())
-            .unwrap();
-        c.pragma_update(None, "user_version", 1).unwrap();
-        // 一条 argv 归不了类的旧记录（只有 VAR=值）
-        c.execute(
-            "INSERT INTO executions (id, status, cwd, argv, profile_key, submitted_at, finished_at) \
-             VALUES ('ex_odd', 'cancelled', '/w', '[\"FOO=1\"]', 'k', 1, 2)",
-            [],
-        )
-        .unwrap();
-    }
-    let s = Store::open(&p).unwrap();
-    let nulls: i64 = s.conn().query_row("SELECT count(*) FROM executions WHERE family IS NULL", [], |r| r.get(0)).unwrap();
-    assert_eq!(nulls, 0, "旧记录都补上了 family");
-    let odd: String = s.conn().query_row("SELECT family FROM executions WHERE id = 'ex_odd'", [], |r| r.get(0)).unwrap();
-    assert_eq!(odd, "?");
-    let argv: String = s.conn().query_row("SELECT argv FROM executions WHERE id <> 'ex_odd' LIMIT 1", [], |r| r.get(0)).unwrap();
-    let fam: String = s.conn().query_row("SELECT family FROM executions WHERE id <> 'ex_odd' LIMIT 1", [], |r| r.get(0)).unwrap();
-    assert_eq!(fam, aq_core::signature::family(&serde_json::from_str::<Vec<String>>(&argv).unwrap()), "按 argv 归类");
 }
 
 #[test]

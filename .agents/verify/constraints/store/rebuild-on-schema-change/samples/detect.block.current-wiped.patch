@@ -1,0 +1,24 @@
+expect-output: fresh_and_current_ledgers_are_kept
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -96,7 +96,7 @@
+     fn ready(conn: &Connection) -> Result<bool> {
+         let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+         let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+-        Ok(mode.eq_ignore_ascii_case("wal") && v == SCHEMA_VERSION)
++        Ok(mode.eq_ignore_ascii_case("wal") && v == SCHEMA_VERSION && false)
+     }
+ 
+     /// 结构不是当前版本：在一个 IMMEDIATE 事务里删光所有表、按 schema.sql 重建。被强杀就整体回滚。
+@@ -104,9 +104,7 @@
+     fn rebuild(conn: &mut Connection) -> Result<bool> {
+         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+         let v: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+-        if v == SCHEMA_VERSION {
+-            return Ok(false);
+-        }
++        let _ = v;
+         let tables: Vec<String> = {
+             let mut q = tx.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")?;
+             let rows = q.query_map([], |r| r.get(0))?;

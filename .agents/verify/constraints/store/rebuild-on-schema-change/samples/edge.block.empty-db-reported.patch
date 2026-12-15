@@ -1,0 +1,13 @@
+expect-output: fresh_and_current_ledgers_are_kept
+diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
+--- a/crates/aq-store/src/lib.rs
++++ b/crates/aq-store/src/lib.rs
+@@ -120,7 +120,7 @@
+         tx.execute_batch(SCHEMA_SQL)?;
+         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+         tx.commit()?;
+-        Ok(!tables.is_empty())
++        Ok(true)
+     }
+ 
+     /// 这次打开是否因为结构变了清空重建了旧账本。
