@@ -39,6 +39,12 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 - 不用 `unwrap`/`expect`/`panic`，文件不超过 400 行、函数不超过 60 行（由 clippy 和 `scripts/check-size.sh` 兜底）。
 - 账本结构只改 `crates/aq-store/schema.sql`，不写迁移：结构变了，升级后旧账本整个清空重建（1.0 之前，见 RELEASING.md；由规则 store/rebuild-on-schema-change 兜底）。
 
+## 决策偏好
+
+- 崩溃安全靠操作系统和数据库事务，不靠约定。
+- 只依赖能观测的事实，不依赖不准的预估。
+- 贴合现有工作方式：agent 不必先 commit，也不必改构建位置。
+
 ## 先问人
 
 - 同一改动里既改实现又改已有验收断言时，断言改动单独提交，交给人确认（由 `scripts/guard.sh` 兜底）。
@@ -51,8 +57,9 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 | 排查卡住、被收回 | 先跑 `aq status --human`（在等什么、正在用的状态目录），再按执行或借用的 id 搜状态目录里的 `aq.log` |
 | 本机换成当前代码的 aq | `just install` |
 | 发版（只在用户说发版时） | RELEASING.md；`just release [minor]` 先预览，用户确认后加 `--yes` |
+| 出方案、加机制、改架构 | `docs/decisions.md` |
 
-## 坑
+## 经验教训
 
 - 刚 `git init` 或还没提交时：guard 直接跳过，红区不生效；新检出要用 `ln -sf ../../scripts/pre-commit .git/hooks/pre-commit` 装上钩子。
 - 用 `aq run` 跑本仓库测试时：测试进程继承了 nice 10、降不回去，`protect::nice_config_zero_and_out_of_range` 必然失败；验它就直接 `cargo test`。
