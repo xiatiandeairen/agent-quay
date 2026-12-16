@@ -1,0 +1,13 @@
+expect-output: baseline lost a line, unmarked
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -60,7 +60,7 @@
+ base_changed=""
+ if git cat-file -e "${last}:${baseline}" 2>/dev/null; then
+   deleted=$(git diff --numstat "${last}" HEAD -- "${baseline}" | cut -f2)
+-  if [ -n "${deleted}" ] && [ "${deleted}" != 0 ]; then
++  if false; then
+     base_changed=$(git diff -U0 "${last}" HEAD -- "${baseline}" | sed -n '/^@@/,$p' | grep '^-' || true)
+   fi
+ fi

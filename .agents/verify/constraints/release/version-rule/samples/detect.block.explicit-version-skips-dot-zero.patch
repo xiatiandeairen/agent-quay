@@ -1,0 +1,13 @@
+expect-output: explicit version past the line must end in .0
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -75,7 +75,7 @@
+       || die "${want} is not newer than ${cur}"
+     next="${want}"
+     # 跨到新的版本线只能落在 .0 上，否则会绕过破坏性变更和 milestone 两条检查
+-    case "${next}" in "${major}.${minor}."*) ;; *.0) ;; *) die "${next} starts a new line, so it must end in .0 (e.g. $(echo "${next}" | cut -d. -f1-2).0)" ;; esac
++    case "${next}" in "${major}.${minor}."*) ;; *) ;; *) die "${next} starts a new line, so it must end in .0 (e.g. $(echo "${next}" | cut -d. -f1-2).0)" ;; esac
+     ;;
+ esac
+ IFS=. read -r nmajor nminor npatch <<EOF

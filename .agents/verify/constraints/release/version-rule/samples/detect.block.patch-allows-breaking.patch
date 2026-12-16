@@ -1,0 +1,13 @@
+expect-output: breaking refuses a patch
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -87,7 +87,7 @@
+ [ -z "${breaking}" ] || { echo "breaking changes marked in commits:"; printf '%s' "${breaking}" | sed 's/^/  /'; }
+ [ -z "${base_changed}" ] || { echo "interface baseline ${baseline}: lines removed or changed since ${last}:"; printf '%s\n' "${base_changed}" | sed 's/^/  /'; }
+ if [ -n "${same_line}" ]; then
+-  [ -z "${breaking}" ] || die "breaking changes cannot ship in a patch release; close the milestone instead: just release minor"
++  [ -z "${breaking}" ] || echo "note: breaking changes in a patch release"
+   if [ -n "${base_changed}" ] && [ -z "${not_breaking}" ]; then
+     die "the interface baseline lost or changed lines; release minor, or if none of it breaks callers: --not-breaking \"<reason>\""
+   fi

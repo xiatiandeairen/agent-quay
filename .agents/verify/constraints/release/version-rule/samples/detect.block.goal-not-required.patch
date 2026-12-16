@@ -1,0 +1,13 @@
+expect-output: milestone without a goal refused
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -104,7 +104,7 @@
+   [ -n "${m}" ] || die "no open milestone ${next}; set its goal first: gh api repos/${repo}/milestones -f title=${next} -f description='<goal>'"
+   ms_num=$(printf '%s' "${m}" | cut -f2)
+   goal=$(printf '%s' "${m}" | cut -f4)
+-  [ -n "${goal}" ] || die "milestone ${next} has no goal; write one sentence in its description"
++  [ -n "${goal}" ] || echo "note: milestone ${next} has no goal"
+   echo "closes milestone ${next}: ${goal}"
+   open_issues=$(printf '%s' "${m}" | cut -f3)
+   [ "${open_issues}" = 0 ] || echo "note: milestone ${next} still has ${open_issues} open issues; they stay open and move nowhere"

@@ -1,0 +1,13 @@
+expect-output: minor without its milestone refused
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -101,7 +101,7 @@
+ ms_num="" goal=""
+ if [ "${npatch}" = 0 ]; then
+   m=$(ms_line "${next}")
+-  [ -n "${m}" ] || die "no open milestone ${next}; set its goal first: gh api repos/${repo}/milestones -f title=${next} -f description='<goal>'"
++  [ -n "${m}" ] || m="${next}	0	0	(no milestone)"
+   ms_num=$(printf '%s' "${m}" | cut -f2)
+   goal=$(printf '%s' "${m}" | cut -f4)
+   [ -n "${goal}" ] || die "milestone ${next} has no goal; write one sentence in its description"

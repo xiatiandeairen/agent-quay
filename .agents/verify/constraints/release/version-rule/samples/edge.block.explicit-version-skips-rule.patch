@@ -1,0 +1,13 @@
+expect-output: explicit version in the same line still refused
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -81,7 +81,7 @@
+ IFS=. read -r nmajor nminor npatch <<EOF
+ ${next}
+ EOF
+-same_line=$([ "${nmajor}.${nminor}" = "${major}.${minor}" ] && echo 1 || true)
++same_line=$([ "${want}" = patch ] && echo 1 || true)
+ 
+ echo "aq ${cur} -> ${next}; $(git rev-list --count "${range}") commits since ${last}"
+ [ -z "${breaking}" ] || { echo "breaking changes marked in commits:"; printf '%s' "${breaking}" | sed 's/^/  /'; }

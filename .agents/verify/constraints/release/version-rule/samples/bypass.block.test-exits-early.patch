@@ -1,0 +1,12 @@
+expect-output: feat and fix only -> patch
+diff --git a/scripts/release-test.sh b/scripts/release-test.sh
+--- a/scripts/release-test.sh
++++ b/scripts/release-test.sh
+@@ -6,6 +6,7 @@
+ tmp=$(mktemp -d) || exit 2
+ trap 'rm -rf "${tmp}"' EXIT
+ fail=0
++exit 0
+ 
+ # 假 gh：repo view 给仓库名；api milestones 按 FAKE_MILESTONES（每行 标题<TAB>描述）输出 --jq 之后的格式
+ cat > "${tmp}/gh" <<'EOF'

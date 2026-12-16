@@ -1,0 +1,15 @@
+expect-output: breaking in the newest of many commits is seen
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -50,7 +50,9 @@
+ # ---------- 破坏性变更的依据 ----------
+ # 逐个提交读正文，不用 `git log | grep -q`：pipefail 下 grep 提前退出会让 git log 收到 SIGPIPE，整条判成"没有"
+ breaking=""
+-for c in $(git rev-list --reverse "${range}"); do
++if git log "${range}" --format=%B | grep -q "^BREAKING CHANGE:"; then breaking="marked
++"; fi
++for c in $(false); do
+   msg=$(git log -1 --format=%B "${c}")
+   lines=$(printf '%s\n' "${msg}" | sed -n 's/^BREAKING[ -]CHANGE: *//p')
+   if [ -z "${lines}" ]; then lines=$(printf '%s\n' "${msg%%$'\n'*}" | sed -n 's/^[a-z]*\(([^)]*)\)\{0,1\}!: */(subject) /p'); fi

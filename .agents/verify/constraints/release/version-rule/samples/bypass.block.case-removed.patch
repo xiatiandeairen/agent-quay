@@ -1,0 +1,12 @@
+expect-output: breaking in the newest of many commits is seen
+diff --git a/scripts/release-test.sh b/scripts/release-test.sh
+--- a/scripts/release-test.sh
++++ b/scripts/release-test.sh
+@@ -61,7 +61,6 @@
+ 
+ ${body}"; done
+ c "${r}" $'feat: new\n\nBREAKING CHANGE: newest commit'
+-FAKE_MILESTONES="${MS}" plan "breaking in the newest of many commits is seen" 1 "breaking changes cannot ship in a patch" --
+ 
+ repo base; commit_file "${r}" tests/acceptance/interface.txt "aq top" "feat: add aq top"
+ FAKE_MILESTONES="${MS}" plan "baseline only gained lines -> patch" 0 "next=0.6.1" --

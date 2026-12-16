@@ -1,0 +1,10 @@
+constraint: "发版算出的版本号符合 RELEASING.md：上一个 tag 以来有提交标了破坏性变更（BREAKING CHANGE、BREAKING-CHANGE 或标题 type!:），或接口基线 tests/acceptance/interface.txt 有删改的行（没写 --not-breaking 理由时），修订号版本一律拒发；修订号为 0 的版本（次版本、主版本）要有同名、未关闭、写了目标的 GitHub milestone，否则拒发；指定的版本跨到新的版本线时只能是 .0；其余提交只升修订号；提交再多也不漏看破坏性变更"
+why: "来自用户决定：版本号要有节奏点，次版本号「按目标」由事先定好的 milestone 驱动，节奏点之间出现破坏性变更就「提前收口」（2026-12-15 对话）。之前 release.sh 用 `git log | grep -q` 判 BREAKING，pipefail 下提交一多就判成没有，0.6.0 之后 47 个提交里的 4 处破坏性变更会被发成 0.6.1"
+type: script
+command: sh .agents/verify/constraints/release/version-rule/check.sh
+skip_when: 这次改动没碰 scripts/release.sh、scripts/release-test.sh
+update_when: RELEASING.md 的版本规则改了（如到了 1.0、破坏性变更改升主版本号）
+gaps:
+  - milestone 的目标写得是否达成、里面的 issue 是否做完：只提示未关的 issue 数，不判断，靠发版人
+  - 不在接口基线里的破坏性变更（如 JSON 字段名）没在提交里标 BREAKING CHANGE：拦不住，靠审视
+  - --plan 之后的真实步骤（推送、建 release、关 milestone、改 tap）：不测，发版时人看预览和输出

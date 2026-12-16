@@ -1,5 +1,5 @@
-# 统一检查入口：格式、lint、单元、契约、存储、验收、红区、文件大小。改完代码跑 `just check`，全绿才算完成。
-check: fmt clippy test guard size
+# 统一检查入口：格式、lint、单元、契约、存储、验收、红区、文件大小、发版的版本规则。改完代码跑 `just check`，全绿才算完成。
+check: fmt clippy test guard size release-test
 
 fmt:
     cargo fmt --all --check
@@ -17,6 +17,10 @@ guard:
 size:
     scripts/check-size.sh
 
+# 发版的版本规则（RELEASING.md）：临时 git 仓库里算版本号，不联网
+release-test:
+    scripts/release-test.sh
+
 # 发版前实机演练用：真 simctl 建删一台模拟器（约 30–45 秒）
 drill-sim:
     cargo test --test contracts simulator_real_xcrun -- --ignored
@@ -28,7 +32,7 @@ m3:
     bin=$(cargo test --test acceptance --no-run --message-format=json | jq -r 'select(.target.name == "acceptance" and .executable != null) | .executable')
     "$bin" replay_full_month_at_1000x --ignored
 
-# 发版：默认只预览版本号和变更说明；确认后加 --yes。直接运行，不经 aq run（用法见脚本开头）
+# 发版（规范见 RELEASING.md）：just release [patch|minor]，默认只预览；确认后加 --yes。直接运行，不经 aq run
 release *args:
     scripts/release.sh {{args}}
 

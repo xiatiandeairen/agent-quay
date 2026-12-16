@@ -34,10 +34,10 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 - 每次状态变化调用 `ctx.log_transition`（无检查）。
 - 改状态只走 `aq-store` 里带原状态条件的函数（数据库触发器只兜「终态再改」，倒退无检查）。
 - 列出进行中的执行用两次等值查询，不写 `status IN (...)`（无检查）。
-- 对外命令、输出、退出码变了，同一个提交里改 `skills/agent-quay/SKILL.md`，并在提交正文写一行 `BREAKING CHANGE: <调用方要改什么>`，发版时据此升次版本号（无检查）。
+- 对外命令、输出、退出码变了，同一个提交里改 `skills/agent-quay/SKILL.md`，并在提交正文写一行 `BREAKING CHANGE: <调用方要改什么>`；破坏性变更只能进次版本号（版本规则见 RELEASING.md，由 `scripts/release.sh` 和规则 release/version-rule 兜底）。
 - 要长期守住的约束写成 `.agents/verify/constraints/` 里的规则（用 agent-verify 落地和执行）。
 - 不用 `unwrap`/`expect`/`panic`，文件不超过 400 行、函数不超过 60 行（由 clippy 和 `scripts/check-size.sh` 兜底）。
-- 已发布的迁移和迁移夹具只增不改，结构变更加新迁移（由 `scripts/guard.sh` 兜底）。
+- 账本结构只改 `crates/aq-store/schema.sql`，不写迁移：结构变了，升级后旧账本整个清空重建（1.0 之前，见 RELEASING.md；由规则 store/rebuild-on-schema-change 兜底）。
 
 ## 先问人
 
@@ -50,7 +50,7 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 | 改对外命令、输出、退出码 | skills/agent-quay/SKILL.md |
 | 排查卡住、被收回 | 先跑 `aq status --human`（在等什么、正在用的状态目录），再按执行或借用的 id 搜状态目录里的 `aq.log` |
 | 本机换成当前代码的 aq | `just install` |
-| 发版（只在用户说发版时） | `just release`：先预览，用户确认后加 `--yes` |
+| 发版（只在用户说发版时） | RELEASING.md；`just release [minor]` 先预览，用户确认后加 `--yes` |
 
 ## 坑
 

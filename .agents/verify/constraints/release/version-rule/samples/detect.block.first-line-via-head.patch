@@ -1,0 +1,13 @@
+expect-output: huge commit body without a mark
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -53,7 +53,7 @@
+ for c in $(git rev-list --reverse "${range}"); do
+   msg=$(git log -1 --format=%B "${c}")
+   lines=$(printf '%s\n' "${msg}" | sed -n 's/^BREAKING[ -]CHANGE: *//p')
+-  if [ -z "${lines}" ]; then lines=$(printf '%s\n' "${msg%%$'\n'*}" | sed -n 's/^[a-z]*\(([^)]*)\)\{0,1\}!: */(subject) /p'); fi
++  if [ -z "${lines}" ]; then lines=$(printf '%s\n' "${msg}" | head -1 | sed -n 's/^[a-z]*\(([^)]*)\)\{0,1\}!: */(subject) /p'); fi
+   [ -z "${lines}" ] || breaking="${breaking}$(printf '%s\n' "${lines}" | sed "s/^/$(git rev-parse --short "${c}") /")
+ "
+ done

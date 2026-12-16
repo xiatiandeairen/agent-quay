@@ -1,0 +1,12 @@
+diff --git a/scripts/release.sh b/scripts/release.sh
+--- a/scripts/release.sh
++++ b/scripts/release.sh
+@@ -132,7 +132,7 @@
+     }
+     [ -z "${breaking}" ] || printf '### Breaking\n%s\n\n' "$(printf '%s' "${breaking}" | sed 's/^[0-9a-f]* /- /')"
+     [ -z "${not_breaking}" ] || printf 'Interface baseline changed, not breaking: %s\n\n' "${not_breaking}"
+-    section Added feat
++    section Features feat
+     section Fixed fix
+     section Performance perf
+   } > "${notes}"
