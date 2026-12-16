@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-aq-core = { version = "0.6.0", path = "../aq-core" }
+aq-core = { version = "0.7.0", path = "../aq-core" }
 rusqlite = { version = "0.41", features = ["bundled"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
