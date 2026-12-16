@@ -1,6 +1,6 @@
 ---
 name: agent-quay
-description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test、cargo build/test、gradle）时使用；要用、启动或新建 iOS/Android 模拟器（包括要特定系统版本或机型），要用真机、agent-browser 浏览器、agent-desktop 桌面会话或测试账号时使用；要等待或找回自己提交的任务、借到的设备时也用。
+description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟器、真机、浏览器、桌面会话、测试账号时使用；等待或找回自己的任务和借用时也用。
 ---
 
 # aq
@@ -8,8 +8,6 @@ description: 在这台 Mac 上编译或跑测试（xcodebuild、swift build/test
 这台 Mac 上同时有多个 agent 在编译、测试、用设备，都经过 aq 排队和分配，机器才不会被压垮、设备才不会被抢。输出每个对象一行 JSON，按 `status` 决定下一步。命令写法以 `aq --help`、`aq <子命令> --help` 为准。
 
 ## 常用命令写成脚本
-
-命令原文固定，aq 才能按同一类命令的历次实测给它记账，不会每次都当首次见到。
 
 - 命令本身短而固定（如 `cargo test`）就直接用。
 - 先用项目已有入口：`just`、`make`、`npm run` 等 → `aq run -- just test`。
