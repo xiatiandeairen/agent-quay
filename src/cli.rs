@@ -13,7 +13,7 @@ const HOLD_EXAMPLES: &str = "Examples:
 #[derive(Parser, Debug)]
 #[command(
     name = "aq",
-    version,
+    version = env!("AQ_VERSION"),
     about = "Resource queue for many agents on one Mac: run heavy commands in turn, borrow and return devices and accounts"
 )]
 pub struct Cli {
