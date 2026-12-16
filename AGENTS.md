@@ -57,7 +57,7 @@ aq 只管经它提交的任务：排队、记账、借还设备和账号，不�
 | 排查卡住、被收回 | 先跑 `aq status --human`（在等什么、正在用的状态目录），再按执行或借用的 id 搜状态目录里的 `aq.log` |
 | 本机换成当前代码的 aq | `just install` |
 | 发版（只在用户说发版时） | RELEASING.md；`just release [minor]` 先预览，用户确认后加 `--yes` |
-| 出方案、加机制、改架构 | `docs/decisions.md` |
+| 出方案、加机制、改架构 | `.agents/context/decisions.md` |
 
 ## 经验教训
 
