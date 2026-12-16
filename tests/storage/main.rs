@@ -21,7 +21,7 @@ fn rejected(c: &Conn, sql: &str) {
     assert!(c.execute_batch(sql).is_err(), "应被拒绝：{sql}");
 }
 
-const EXEC: &str = "INSERT INTO executions (id, hash, status, cwd, argv, profile_key, submitted_at";
+const EXEC: &str = "INSERT INTO executions (id, status, cwd, argv, profile_key, submitted_at";
 
 // 建出来的库就是 schema.sql 的结构
 #[test]
@@ -43,16 +43,6 @@ fn new_db_is_wal_version_and_fk() {
     let fk: i64 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
     let bt: i64 = c.query_row("PRAGMA busy_timeout", [], |r| r.get(0)).unwrap();
     assert_eq!((mode.as_str(), v, fk, bt), ("wal", aq_store::SCHEMA_VERSION, 1, 5000));
-}
-
-#[test]
-fn one_inflight_per_hash() {
-    let (_d, s) = fresh();
-    let c = s.conn();
-    ok(c, &format!("{EXEC}) VALUES ('a','h','queued','/','[]','k',1)"));
-    rejected(c, &format!("{EXEC}) VALUES ('b','h','queued','/','[]','k',1)"));
-    ok(c, &format!("{EXEC}) VALUES ('c',NULL,'queued','/','[]','k',1)"));
-    ok(c, &format!("{EXEC}) VALUES ('d',NULL,'queued','/','[]','k',1)"));
 }
 
 #[test]
@@ -80,16 +70,16 @@ fn device_account_and_fk() {
 fn bad_values_rejected() {
     let (_d, s) = fresh();
     let c = s.conn();
-    rejected(c, &format!("{EXEC}) VALUES ('a',NULL,'weird','/','[]','k',1)"));
+    rejected(c, &format!("{EXEC}) VALUES ('a','weird','/','[]','k',1)"));
     rejected(c, "INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at) VALUES ('h','waiting','{}',1,1,1); INSERT INTO hold_devices VALUES ('h',1,'pad',NULL)");
-    rejected(c, &format!("{EXEC}) VALUES ('a',NULL,'queued','/','[]','k','soon')"));
-    rejected(c, &format!("{EXEC}) VALUES ('a',NULL,'queued','/','not json','k',1)"));
-    rejected(c, &format!("{EXEC}, cancel_requested) VALUES ('a',NULL,'queued','/','[]','k',1,2)"));
-    rejected(c, &format!("{EXEC}) VALUES ('a',NULL,'running','/','[]','k',1)"));
-    rejected(c, &format!("{EXEC}, finished_at) VALUES ('a',NULL,'ok','/','[]','k',1,2)"));
-    rejected(c, &format!("{EXEC}, finished_at, exit_code) VALUES ('a',NULL,'failed','/','[]','k',1,2,0)"));
-    rejected(c, &format!("{EXEC}, finished_at, exit_code) VALUES ('a',NULL,'timeout','/','[]','k',1,2,1)"));
-    rejected(c, &format!("{EXEC}) VALUES ('a',NULL,'cancelled','/','[]','k',1)"));
+    rejected(c, &format!("{EXEC}) VALUES ('a','queued','/','[]','k','soon')"));
+    rejected(c, &format!("{EXEC}) VALUES ('a','queued','/','not json','k',1)"));
+    rejected(c, &format!("{EXEC}, cancel_requested) VALUES ('a','queued','/','[]','k',1,2)"));
+    rejected(c, &format!("{EXEC}) VALUES ('a','running','/','[]','k',1)"));
+    rejected(c, &format!("{EXEC}, finished_at) VALUES ('a','ok','/','[]','k',1,2)"));
+    rejected(c, &format!("{EXEC}, finished_at, exit_code) VALUES ('a','failed','/','[]','k',1,2,0)"));
+    rejected(c, &format!("{EXEC}, finished_at, exit_code) VALUES ('a','timeout','/','[]','k',1,2,1)"));
+    rejected(c, &format!("{EXEC}) VALUES ('a','cancelled','/','[]','k',1)"));
     rejected(c, "INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at) VALUES ('x','held','{}',1,1,1)");
     rejected(c, "INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at) VALUES ('y','released','{}',1,1,1)");
 }
@@ -98,7 +88,7 @@ fn bad_values_rejected() {
 fn terminal_status_immutable() {
     let (_d, s) = fresh();
     let c = s.conn();
-    ok(c, &format!("{EXEC}, finished_at) VALUES ('a',NULL,'cancelled','/','[]','k',1,2)"));
+    ok(c, &format!("{EXEC}, finished_at) VALUES ('a','cancelled','/','[]','k',1,2)"));
     rejected(c, "UPDATE executions SET status='queued' WHERE id='a'");
     ok(c, "INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at,ended_at) VALUES ('h','released','{}',1,1,1,2)");
     rejected(c, "UPDATE holds SET status='held', acquired_at=3 WHERE id='h'");
@@ -144,9 +134,9 @@ fn hot_queries_use_indexes() {
             "ok"
         };
         let extra = match st {
-            "running" => ", started_at, pgid, pgid_started_at, heavy) VALUES (?,?,?,'/','[]',?,?,1,1,1,1)",
-            "ok" => ", started_at, finished_at, exit_code, peak_mem_mb) VALUES (?,?,?,'/','[]',?,?,1,2,0,10)",
-            _ => ") VALUES (?,?,?,'/','[]',?,?)",
+            "running" => ", started_at, pgid, pgid_started_at, heavy) VALUES (?,?,'/','[]',?,?,1,1,1,1)",
+            "ok" => ", started_at, finished_at, exit_code, peak_mem_mb) VALUES (?,?,'/','[]',?,?,1,2,0,10)",
+            _ => ") VALUES (?,?,'/','[]',?,?)",
         };
         let ps = rusqlite_params(i, st);
         let refs: Vec<&dyn aq_store::ToSql> = ps.iter().map(|b| b.as_ref()).collect();
@@ -154,8 +144,6 @@ fn hot_queries_use_indexes() {
     }
     ok(c, "COMMIT");
     for (sql, idx) in [
-        // 复用查找：SQLite 不会把 status='running' 匹配到 one_inflight 的部分索引条件上，走 exec_queue 的 status 前缀，进行中的行很少
-        ("SELECT id FROM executions WHERE hash = 'h5' AND status = 'running'", "USING INDEX"),
         ("SELECT id FROM executions WHERE status = 'queued' ORDER BY submitted_at", "exec_queue"),
         ("SELECT id FROM executions WHERE status = 'running' ORDER BY submitted_at", "exec_queue"),
         (
@@ -174,8 +162,8 @@ fn hot_queries_use_indexes() {
     assert!(t.elapsed().as_millis() < 100, "列出进行中的执行 < 1 毫秒/次：{:?}", t.elapsed() / 100);
 }
 
-fn rusqlite_params(i: i64, st: &str) -> [Box<dyn aq_store::ToSql>; 5] {
-    [Box::new(format!("e{i:05}")), Box::new(format!("h{i}")), Box::new(st.to_string()), Box::new(format!("k{}", i % 66)), Box::new(i)]
+fn rusqlite_params(i: i64, st: &str) -> [Box<dyn aq_store::ToSql>; 4] {
+    [Box::new(format!("e{i:05}")), Box::new(st.to_string()), Box::new(format!("k{}", i % 66)), Box::new(i)]
 }
 
 #[test]
@@ -183,11 +171,11 @@ fn retention_keeps_newest_terminal_only() {
     let (_d, s) = fresh();
     let c = s.conn();
     for i in 0..12 {
-        ok(c, &format!("{EXEC}, started_at, finished_at, exit_code) VALUES ('e{i:02}',NULL,'ok','/','[]','k',{i},{i},{i},0)"));
+        ok(c, &format!("{EXEC}, started_at, finished_at, exit_code) VALUES ('e{i:02}','ok','/','[]','k',{i},{i},{i},0)"));
         ok(c, &format!("INSERT INTO holds (id,status,request,owner_pid,owner_started_at,requested_at,acquired_at,ended_at) VALUES ('h{i:02}','released','{{}}',1,1,{i},{i},{i})"));
         ok(c, &format!("INSERT INTO hold_devices VALUES ('h{i:02}',1,'ios-sim','u{i}')"));
     }
-    ok(c, &format!("{EXEC}) VALUES ('q',NULL,'queued','/','[]','k',0)"));
+    ok(c, &format!("{EXEC}) VALUES ('q','queued','/','[]','k',0)"));
     let removed = aq_store::prune(c, 5).unwrap();
     assert_eq!(removed.len(), 7);
     let n: i64 = c.query_row("SELECT count(*) FROM executions", [], |r| r.get(0)).unwrap();
@@ -227,8 +215,8 @@ fn real_month_estimates_match_hand_calc() {
     ok(c, "BEGIN");
     for r in &d.rows {
         c.execute(
-            "INSERT INTO executions (id, status, cwd, argv, profile_key, submitted_at, started_at, finished_at, exit_code, peak_mem_mb, cpu_avg_cores, disk_delta_mb, heavy, mem_mb, disk_mb, uses_net, timeout_s, content_changed) \
-             VALUES (?1, 'ok', '/', '[]', ?2, ?3, ?3, ?4, 0, ?5, ?6, 0, 1, 1, 0, 0, 1, 0)",
+            "INSERT INTO executions (id, status, cwd, argv, profile_key, submitted_at, started_at, finished_at, exit_code, peak_mem_mb, cpu_avg_cores, heavy, mem_mb, timeout_s, content_changed) \
+             VALUES (?1, 'ok', '/', '[]', ?2, ?3, ?3, ?4, 0, ?5, ?6, 1, 1, 1, 0)",
             aq_store_params(r.id.clone(), r.kind.clone(), r.started, r.finished, r.peak, r.cpu).iter().map(|b| b.as_ref()).collect::<Vec<_>>().as_slice(),
         )
         .unwrap();

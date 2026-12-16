@@ -7,9 +7,6 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use crate::{Result, StoreError};
 
 #[derive(Debug, Clone, PartialEq)]
-/// 表里的 `disk_mb`、`disk_delta_mb`、`disk_reliable`、`worktree` 列已不再读写（磁盘只看底线），
-/// `hash`（同命令合并）、`uses_net`（下载名额）列也不再读写；
-/// 已发布的结构只增不改，列留着，旧记录里的值保留。
 pub struct ExecRow {
     pub id: String,
     pub status: ExecStatus,
