@@ -51,7 +51,7 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 - 写程序（看板、脚本）读全机情况：`aq status --top --json`，打印一个 JSON 对象就退出；你自己查任务用上面两条，它更长。
   - 顶层：`running`、`queued`、`held`、`cpu_pct`、`mem_pct`、`disk_pct`、`heavy_used`、`heavy_slots`。
   - `tasks[]`：`id`、`status`、`secs`（在跑或排队了多久）、`what`（完整命令）、`wait`（在等什么，英文词，没有时为空列表）。
-  - `holds[]`：`id`、`status`、`secs`、`what`、`owner_pid`（认不出借用者时为 null）、`devices`（`type`、`id`，还没分到或还没建好时 `id` 为空串）、`accounts`。
+  - `holds[]`：`id`、`status`、`secs`、`what`、`owner_pid`（认不出借用者时为 null）、`devices`（`type`、`id`，还没分到或还没建好时 `id` 为 null）、`accounts`。
 
 ## 输出和退出码
 

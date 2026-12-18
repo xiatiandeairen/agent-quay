@@ -31,7 +31,7 @@ pub struct Task {
     pub wait: Vec<String>,
 }
 
-/// 一个未归还的借用；owner_pid：认不出借用者时为 None。devices 是（类型，id），还没分到或还没建好时 id 为空串。
+/// 一个未归还的借用；owner_pid：认不出借用者时为 None。devices 是（类型，id），还没分到或还没建好时 id 为空串，--json 里是 null。
 /// what：给 --json 的设备和账号；等待中还没分到设备时是请求的设备，面板的那一列（row.what）这时只有账号。
 pub struct Hold {
     pub row: Row,
@@ -100,7 +100,7 @@ fn to_json(f: &Frame) -> Value {
         .holds
         .iter()
         .map(|h| {
-            let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": id})).collect();
+            let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": (!id.is_empty()).then_some(id)})).collect();
             let r = &h.row;
             json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
         })
@@ -340,6 +340,13 @@ mod tests {
         assert!(s.contains(&format!("[{}{}]   1/2", "█".repeat(10), "░".repeat(10))), "重任务名额条：{s}");
         assert!(s.contains("ex_s808jc") && s.contains("1:15") && s.contains("wait: heavy slot"), "{s}");
         assert!(s.contains("hd_56b2qw") && s.contains("ios-sim 770B7751") && s.contains("owner pid 3746"), "{s}");
+    }
+
+    #[test]
+    fn json_device_id_is_null_until_created() {
+        let mut f = frame();
+        f.holds[0].devices = vec![("ios-sim".into(), String::new()), ("browser".into(), "aq-1".into())];
+        assert_eq!(to_json(&f)["holds"][0]["devices"], json!([{"type": "ios-sim", "id": null}, {"type": "browser", "id": "aq-1"}]));
     }
 
     #[test]
