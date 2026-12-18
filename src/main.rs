@@ -68,6 +68,8 @@ fn user_cmd(cmd: Cmd) -> i32 {
     let s = &mut store;
     let (r, human) = match cmd {
         Cmd::Run { wait, human, cmd } => (one(app::run::run(&ctx, s, &app::run::RunArgs { wait_s: wait, argv: cmd })), human),
+        Cmd::Status { top: true, json: true, .. } => (app::top::print_json(&ctx, s), false),
+        Cmd::Status { json: true, .. } => (Err(AppError::Usage("--json needs --top: aq status --top --json".into())), false),
         Cmd::Status { top: true, .. } => {
             return match app::top::run(&ctx, s) {
                 Ok(c) => c,

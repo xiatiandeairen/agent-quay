@@ -134,6 +134,7 @@ aq release <借用id>                 # 归还
 aq cancel <id>                      # 撤销排队中或运行中的任务
 aq status --human                   # 全机情况，给人看
 aq status --top                     # 实时仪表盘，类似 htop（Ctrl-C 退出）
+aq status --top --json              # 同一份内容打印一次，一个 JSON 对象，给别的程序读
 ```
 
 `hold` 的设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`。要几台就把类型写几次；整组一次借到，或整组排队。模拟器可以指定系统版本和机型：`ios-sim@26.2`、`"ios-sim@26.2:iPhone 16 Pro"`、`android-emu@35:pixel_7`。本机组合不出来（没装这个运行时或系统镜像、版本不支持该机型）时立即拒绝，并说明本机装了什么、缺的怎么装；aq 自己不安装任何东西。

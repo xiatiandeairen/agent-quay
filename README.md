@@ -134,6 +134,7 @@ aq release <hold-id>                # give them back
 aq cancel <id>                      # drop a queued or running task
 aq status --human                   # everything on this machine, readable
 aq status --top                     # live dashboard, like htop (Ctrl-C to quit)
+aq status --top --json              # the same dashboard once, as one JSON object, for other programs
 ```
 
 Device types for `hold`: `ios-sim`, `android-emu`, `ios-device`, `android-device`, `browser`, `desktop`. Repeat a type to borrow several; the whole set is lent at once or queued as one. Simulators can pin a system version and model: `ios-sim@26.2`, `"ios-sim@26.2:iPhone 16 Pro"`, `android-emu@35:pixel_7`. If this Mac cannot make that combination (runtime or system image not installed, model not supported), the hold is rejected at once with what is installed and how to install the missing one; aq never installs anything itself.

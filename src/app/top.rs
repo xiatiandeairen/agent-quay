@@ -1,5 +1,6 @@
 //! status --top：给演示和旁观者看的英文仪表盘。终端里每 0.5 秒原地重画，Ctrl-C 退出；
 //! 输出不是终端时只画一帧。占用比例取自 status::summary，和 aq status 的 JSON 同源。
+//! 加 --json 时把同一帧打印成一个 JSON 对象就退出，给别的程序读；字段公开后只加、不改名、不删。
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -10,18 +11,34 @@ use aq_core::admit::Kind;
 use aq_core::estimate::Source;
 use aq_core::model::{ExecStatus, HoldStatus, ProcId};
 use aq_store::{ExecRow, HoldRow, Store};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::ctx::Ctx;
 use super::error::AppResult;
 
-/// 一个活动的执行或借用。
+/// 面板上的一行。
 pub struct Row {
     pub id: String,
     pub status: String,
     pub secs: i64,
     pub what: String,
     pub note: String,
+}
+
+/// 一个活动的执行；wait：排队时在等的每类资源，没有时为空。
+pub struct Task {
+    pub row: Row,
+    pub wait: Vec<String>,
+}
+
+/// 一个未归还的借用；owner_pid：认不出借用者时为 None。devices 是（类型，id），还没分到或还没建好时 id 为空串。
+/// what：给 --json 的设备和账号；等待中还没分到设备时是请求的设备，面板的那一列（row.what）这时只有账号。
+pub struct Hold {
+    pub row: Row,
+    pub what: String,
+    pub owner_pid: Option<i64>,
+    pub devices: Vec<(String, String)>,
+    pub accounts: Vec<String>,
 }
 
 /// 一帧要画的全部数据。
@@ -34,8 +51,8 @@ pub struct Frame {
     pub disk_pct: i64,
     pub heavy_used: i64,
     pub heavy_slots: i64,
-    pub tasks: Vec<Row>,
-    pub holds: Vec<Row>,
+    pub tasks: Vec<Task>,
+    pub holds: Vec<Hold>,
 }
 
 const BAR: usize = 20;
@@ -68,19 +85,55 @@ pub fn run(ctx: &Ctx, store: &mut Store) -> AppResult<i32> {
     }
 }
 
+/// --json：终端里也只打印一次。
+pub fn print_json(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
+    Ok((vec![to_json(&collect(ctx, store)?)], 0))
+}
+
+fn to_json(f: &Frame) -> Value {
+    let tasks: Vec<Value> = f
+        .tasks
+        .iter()
+        .map(|Task { row: r, wait }| json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": r.what, "wait": wait}))
+        .collect();
+    let holds: Vec<Value> = f
+        .holds
+        .iter()
+        .map(|h| {
+            let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": id})).collect();
+            let r = &h.row;
+            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
+        })
+        .collect();
+    json!({
+        "running": f.running,
+        "queued": f.queued,
+        "held": f.held,
+        "cpu_pct": f.cpu_pct,
+        "mem_pct": f.mem_pct,
+        "disk_pct": f.disk_pct,
+        "heavy_used": f.heavy_used,
+        "heavy_slots": f.heavy_slots,
+        "tasks": tasks,
+        "holds": holds,
+    })
+}
+
 pub fn collect(ctx: &Ctx, store: &mut Store) -> AppResult<Frame> {
     let ck = super::check::check(ctx, store)?;
     let sum = super::status::summary(ctx, store)?;
     let g = |k: &str| sum.get(k).and_then(Value::as_i64).unwrap_or(0);
     let now = ctx.now();
     let execs = aq_store::active_execs(store.conn())?;
+    // 和 tasks 取自同一次读取：对账后有任务刚好结束时，计数也不会和列表对不上
+    let running = execs.iter().filter(|e| e.status == ExecStatus::Running).count() as i64;
     let heavy_used = execs.iter().filter(|e| e.status == ExecStatus::Running && e.res.is_some_and(|r| r.heavy)).count() as i64;
     let tasks = execs.iter().map(|e| task_row(store, e, now, &ck.plan.admit.waiting_for)).collect();
     let holds = aq_store::active_holds(store.conn())?.iter().map(|h| hold_row(store, h, now)).collect::<AppResult<Vec<_>>>()?;
     Ok(Frame {
-        running: g("running"),
-        queued: g("queued"),
-        held: holds.iter().filter(|r| r.status == HoldStatus::Held.as_str()).count() as i64,
+        running,
+        queued: execs.len() as i64 - running,
+        held: holds.iter().filter(|h| h.row.status == HoldStatus::Held.as_str()).count() as i64,
         cpu_pct: g("cpu_pct"),
         mem_pct: g("mem_pct"),
         disk_pct: g("disk_pct"),
@@ -105,10 +158,11 @@ fn kind_en(k: &Kind) -> String {
     }
 }
 
-fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<Kind>>) -> Row {
+fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<Kind>>) -> Task {
+    let mut wait = vec![];
     let (since, note) = if e.status == ExecStatus::Queued {
-        let why: Vec<String> = waiting.get(&e.id).map(|k| k.iter().map(kind_en).collect()).unwrap_or_default();
-        (e.submitted_at, if why.is_empty() { "next up".into() } else { format!("wait: {}", why.join(", ")) })
+        wait = waiting.get(&e.id).map(|k| k.iter().map(kind_en).collect()).unwrap_or_default();
+        (e.submitted_at, if wait.is_empty() { "next up".into() } else { format!("wait: {}", wait.join(", ")) })
     } else {
         let src = match super::human::source(store, e).0 {
             Source::Measured => "measured",
@@ -117,19 +171,27 @@ fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<
         };
         (e.started_at.unwrap_or(now), format!("estimate: {src}"))
     };
-    Row { id: e.id.clone(), status: e.status.as_str().into(), secs: (now - since) / 1000, what: e.argv.join(" "), note }
+    let row = Row { id: e.id.clone(), status: e.status.as_str().into(), secs: (now - since) / 1000, what: e.argv.join(" "), note };
+    Task { row, wait }
 }
 
-fn hold_row(store: &Store, h: &HoldRow, now: i64) -> AppResult<Row> {
-    let devs = super::view::hold_devices(store.conn(), &h.id)?;
+fn hold_row(store: &Store, h: &HoldRow, now: i64) -> AppResult<Hold> {
+    let mut devs = super::view::hold_devices(store.conn(), &h.id)?;
     let mut what: Vec<String> = devs
         .iter()
         .map(|(t, d)| if d.is_empty() { format!("{t} (creating)") } else { format!("{t} {}", d.chars().take(8).collect::<String>()) })
         .collect();
     what.extend(h.request.accounts.iter().map(|a| format!("account {a}")));
-    let note = if h.owner == ProcId::UNKNOWN { "owner unidentified".into() } else { format!("owner pid {}", h.owner.pid) };
+    let owner_pid = (h.owner != ProcId::UNKNOWN).then_some(h.owner.pid);
+    let note = owner_pid.map_or("owner unidentified".into(), |p| format!("owner pid {p}"));
     let since = if h.status == HoldStatus::Held { h.acquired_at.unwrap_or(now) } else { h.requested_at };
-    Ok(Row { id: h.id.clone(), status: h.status.as_str().into(), secs: (now - since) / 1000, what: what.join(", "), note })
+    let mut full = what.clone();
+    if h.status == HoldStatus::Waiting && devs.is_empty() {
+        devs = h.request.devices.iter().map(|t| (t.to_string(), String::new())).collect();
+        full.splice(0..0, h.request.devices.iter().map(ToString::to_string));
+    }
+    let row = Row { id: h.id.clone(), status: h.status.as_str().into(), secs: (now - since) / 1000, what: what.join(", "), note };
+    Ok(Hold { row, what: full.join(", "), owner_pid, devices: devs, accounts: h.request.accounts.clone() })
 }
 
 struct Paint(bool);
@@ -189,13 +251,13 @@ fn clock(secs: i64) -> String {
     }
 }
 
-fn table(s: &mut String, p: &Paint, title: &str, rows: &[Row], width: usize, empty: &str) {
+fn table<'a>(s: &mut String, p: &Paint, title: &str, rows: impl ExactSizeIterator<Item = &'a Row>, width: usize, empty: &str) {
     const FIXED: usize = 2 + 10 + 10 + 9;
     let rest = width.saturating_sub(FIXED).max(24);
     let what_w = (rest * 45 / 100).max(12);
     let note_w = rest.saturating_sub(what_w + 2).max(8);
     let _ = writeln!(s, "{}", p.sgr("1", title));
-    if rows.is_empty() {
+    if rows.len() == 0 {
         let _ = writeln!(s, "  {}", p.sgr("2", empty));
         return;
     }
@@ -227,9 +289,9 @@ pub fn render(f: &Frame, width: usize, color: bool) -> String {
         let _ = writeln!(s, "{}", pair.join("    "));
     }
     s.push('\n');
-    table(&mut s, &p, "TASKS", &f.tasks, width, "no tasks");
+    table(&mut s, &p, "TASKS", f.tasks.iter().map(|t| &t.row), width, "no tasks");
     s.push('\n');
-    table(&mut s, &p, "HOLDS", &f.holds, width, "nothing borrowed");
+    table(&mut s, &p, "HOLDS", f.holds.iter().map(|h| &h.row), width, "nothing borrowed");
     s
 }
 
@@ -252,10 +314,19 @@ mod tests {
             heavy_used: 1,
             heavy_slots: 2,
             tasks: vec![
-                row("ex_01m7ngpn0nz24jpj1bwqs808jc", "running", "./build.sh", "estimate: measured"),
-                row("ex_01m7ngpn0nz24jpj1bwqw589x0", "queued", "./test.sh", "wait: heavy slot"),
+                Task { row: row("ex_01m7ngpn0nz24jpj1bwqs808jc", "running", "./build.sh", "estimate: measured"), wait: vec![] },
+                Task {
+                    row: row("ex_01m7ngpn0nz24jpj1bwqw589x0", "queued", "./test.sh", "wait: heavy slot"),
+                    wait: vec!["heavy slot".into()],
+                },
             ],
-            holds: vec![row("hd_01m7nh7rvj937frahkt556b2qw", "held", "ios-sim 770B7751", "owner pid 3746")],
+            holds: vec![Hold {
+                row: row("hd_01m7nh7rvj937frahkt556b2qw", "held", "ios-sim 770B7751", "owner pid 3746"),
+                what: "ios-sim 770B7751".into(),
+                owner_pid: Some(3746),
+                devices: vec![],
+                accounts: vec![],
+            }],
         }
     }
 
@@ -274,7 +345,7 @@ mod tests {
     #[test]
     fn narrow_terminal_stacks_gauges_and_fits_width() {
         let mut f = frame();
-        f.tasks[0].what = "xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' build".into();
+        f.tasks[0].row.what = "xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' build".into();
         let s = render(&f, 60, false);
         assert!(s.lines().all(|l| l.chars().count() <= 60), "每行不超过终端宽度：\n{s}");
         assert!(s.lines().any(|l| l.starts_with("CPU") && !l.contains("MEM")), "窄屏一个仪表一行：\n{s}");

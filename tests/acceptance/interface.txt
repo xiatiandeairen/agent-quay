@@ -45,6 +45,7 @@ Options:
       --wait <WAIT>  
       --human        
       --top          Dashboard redrawn every 0.5s in a terminal, Ctrl-C to quit; prints one frame when stdout is not a terminal
+      --json         With --top: print the dashboard once as one JSON object and exit, also in a terminal
   -h, --help         Print help
 
 ## aq cancel --help

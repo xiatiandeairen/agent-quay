@@ -44,6 +44,9 @@ pub enum Cmd {
         /// Dashboard redrawn every 0.5s in a terminal, Ctrl-C to quit; prints one frame when stdout is not a terminal
         #[arg(long, conflicts_with_all = ["ids", "wait", "human"])]
         top: bool,
+        /// With --top: print the dashboard once as one JSON object and exit, also in a terminal
+        #[arg(long, conflicts_with_all = ["ids", "wait", "human"])]
+        json: bool,
     },
     /// Cancel a queued or running execution; for a running one, waits until it has stopped
     Cancel {

@@ -1,0 +1,12 @@
+diff --git a/src/app/top.rs b/src/app/top.rs
+--- a/src/app/top.rs
++++ b/src/app/top.rs
+@@ -130,7 +130,7 @@
+     let holds = aq_store::active_holds(store.conn())?.iter().map(|h| hold_row(store, h, now)).collect::<AppResult<Vec<_>>>()?;
+     Ok(Frame {
+         running,
+-        queued: execs.len() as i64 - running,
++        queued: execs.iter().filter(|e| e.status == ExecStatus::Queued).count() as i64,
+         held: holds.iter().filter(|h| h.row.status == HoldStatus::Held.as_str()).count() as i64,
+         cpu_pct: g("cpu_pct"),
+         mem_pct: g("mem_pct"),
