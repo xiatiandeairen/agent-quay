@@ -1,0 +1,13 @@
+expect-output: top::json_tasks_and_wait_reasons_match_status
+diff --git a/src/app/top.rs b/src/app/top.rs
+--- a/src/app/top.rs
++++ b/src/app/top.rs
+@@ -102,7 +102,7 @@
+         .map(|h| {
+             let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": id})).collect();
+             let r = &h.row;
+-            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
++            json!({"id": r.id, "status": "waiting", "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
+         })
+         .collect();
+     json!({
