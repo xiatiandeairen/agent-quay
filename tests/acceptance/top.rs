@@ -114,7 +114,7 @@ fn json_fields_are_stable() {
     assert_eq!(keys(&waiting), keys(&held), "等待中的借用字段一样");
     assert_eq!((&held["devices"], &held["accounts"]), (&h.one()["devices"], &json!(["alice"])), "设备 id 完整，和 aq hold 给的一样");
     assert_eq!(held["owner_pid"], Value::Null, "认不出借用者");
-    assert_eq!(waiting["devices"], json!([{"type": "browser", "id": ""}, {"type": "desktop", "id": ""}]), "还没分到设备：报请求的类型");
+    assert_eq!(waiting["devices"], json!([{"type": "browser", "id": null}, {"type": "desktop", "id": null}]), "还没分到设备：报请求的类型");
     assert_eq!(waiting["what"], "browser, desktop, account alice", "等待中的借用也说得出要什么");
     e.aq(&["cancel", &q.id()]);
 }
