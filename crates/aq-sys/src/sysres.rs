@@ -125,17 +125,34 @@ fn unsafe_zeroed<T: Copy>() -> T {
     unsafe { std::mem::zeroed() }
 }
 
-/// 整机 CPU 时间计数（用户、系统、空闲、nice，开机以来累计，单位为时钟滴答）。
+/// 整机 CPU 时间计数（用户、系统、空闲、nice，开机以来累计，单位为时钟滴答），各核相加。
+/// 不用 host_statistics：同一秒里读得多时它返回缓存的旧数，前后相减为 0（2026-12 实测）。
 fn cpu_ticks() -> Option<[u32; 4]> {
     static HOST: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
     // SAFETY: mach_host_self 只返回本机 host 端口；只取一次，避免反复取而累积端口引用。
     #[allow(deprecated)]
     let host = *HOST.get_or_init(|| unsafe { libc::mach_host_self() });
-    let mut info: libc::host_cpu_load_info = unsafe_zeroed();
-    let mut count = libc::HOST_CPU_LOAD_INFO_COUNT;
-    // SAFETY: info 是可写的 host_cpu_load_info，count 是它按 integer_t 计的长度。
-    let rc = unsafe { libc::host_statistics(host, libc::HOST_CPU_LOAD_INFO, (&raw mut info).cast(), &raw mut count) };
-    (rc == libc::KERN_SUCCESS).then_some(info.cpu_ticks)
+    let (mut cores, mut len) = (0, 0);
+    let mut info: libc::processor_info_array_t = std::ptr::null_mut();
+    // SAFETY: 三个输出参数都可写；成功时内核分配 info，长度为 len 个 integer_t。
+    let rc = unsafe { libc::host_processor_info(host, libc::PROCESSOR_CPU_LOAD_INFO, &raw mut cores, &raw mut info, &raw mut len) };
+    if rc != libc::KERN_SUCCESS || info.is_null() {
+        return None;
+    }
+    // SAFETY: 内核返回了 len 个 integer_t，释放前不再有别的引用。
+    let all = unsafe { std::slice::from_raw_parts(info, len as usize) };
+    let mut sum = [0u32; 4];
+    for core in all.chunks_exact(sum.len()) {
+        for (s, v) in sum.iter_mut().zip(core) {
+            *s = s.wrapping_add(v.cast_unsigned());
+        }
+    }
+    // SAFETY: info 由内核分配给本进程，大小为 len 个 integer_t，只释放这一次。
+    #[allow(deprecated)]
+    unsafe {
+        libc::vm_deallocate(libc::mach_task_self(), info as libc::vm_address_t, len as usize * size_of::<libc::integer_t>())
+    };
+    Some(sum)
 }
 
 /// 两次计数之间非空闲时间的占比（0–100）。计数是 u32，按回绕相减。
@@ -214,7 +231,7 @@ impl SysRes for RealSys {
 
 #[cfg(test)]
 mod tests {
-    use super::busy_pct;
+    use super::{busy_pct, cpu_ticks};
 
     #[test]
     fn busy_share_of_tick_delta_with_wraparound() {
@@ -222,5 +239,19 @@ mod tests {
         assert_eq!(busy_pct([0, 0, 0, 0], [0, 0, 100, 0]), 0);
         assert_eq!(busy_pct([5, 5, 5, 5], [5, 5, 5, 5]), 0, "没有新计数不除零");
         assert_eq!(busy_pct([u32::MAX - 9, 0, 0, 0], [10, 0, 0, 0]), 100, "计数回绕后仍按增量算");
+    }
+
+    /// 同一秒里读得多时 host_statistics 返回缓存的旧数，前后相减为 0，CPU 就显示成 0%。
+    #[test]
+    fn ticks_keep_moving_when_read_often() {
+        let reads: Vec<_> = (0..30)
+            .map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                cpu_ticks()
+            })
+            .collect();
+        assert!(reads.iter().all(Option::is_some), "每次都读得到");
+        let stale = reads.windows(2).filter(|w| w[0] == w[1]).count();
+        assert_eq!(stale, 0, "每隔 50 毫秒都有新计数");
     }
 }
