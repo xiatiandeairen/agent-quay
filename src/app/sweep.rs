@@ -1,4 +1,5 @@
-//! 锁目录收尾：锁文件跟着账本走。执行、借用的锁在账本里已是终态或已被保留策略删掉就删。
+//! 锁和试跑记录收尾。
+//! 锁目录：锁文件跟着账本走。执行、借用的锁在账本里已是终态或已被保留策略删掉就删。
 //! 只删此刻锁得上的：锁不上说明有人正拿着（例如提交方已拿锁、事务还没提交，账本里暂时查不到这一行）。
 
 use aq_core::ports::Locks;
@@ -19,6 +20,18 @@ pub fn locks(ctx: &Ctx, store: &Store) -> AppResult<()> {
         };
         if stale && ctx.locks.try_lock(id).ok().flatten().is_some() {
             let _ = std::fs::remove_file(entry.path()); // 删不掉留到下次，不影响业务
+        }
+    }
+    Ok(())
+}
+
+/// 试跑记录：执行已结束或已不在账本里的删掉（runner 被强杀时它自己来不及删）。
+pub fn trials(ctx: &Ctx, store: &Store) -> AppResult<()> {
+    let Ok(rd) = std::fs::read_dir(&ctx.dirs.trials) else { return Ok(()) };
+    for entry in rd.flatten() {
+        let id = entry.file_name().to_string_lossy().into_owned();
+        if aq_store::get_exec(store.conn(), &id)?.is_none_or(|e| e.status.is_terminal()) {
+            let _ = std::fs::remove_file(entry.path()); // 删不掉留到下次，不影响记账
         }
     }
     Ok(())

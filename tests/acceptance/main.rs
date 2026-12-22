@@ -23,3 +23,4 @@ mod spec;
 mod status;
 mod support;
 mod top;
+mod trial;

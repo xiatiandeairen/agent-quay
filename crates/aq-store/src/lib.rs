@@ -148,7 +148,9 @@ pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-pub use exec::{active_execs, family_history, family_measured_before, get_exec, history, machine_history, measured_before};
+pub use exec::{
+    active_execs, family_history, family_measured_before, get_exec, history, largest_peak_mb, machine_history, measured_before,
+};
 pub use exec::{
     cancel_queued, cancel_running, finish, insert_exec, interrupt, mark_heavy, mark_running, reject_exec, request_cancel, set_estimate,
 };

@@ -1,0 +1,14 @@
+expect-output: switch off
+diff --git a/crates/aq-core/src/admit/trial.rs b/crates/aq-core/src/admit/trial.rs
+--- a/crates/aq-core/src/admit/trial.rs
++++ b/crates/aq-core/src/admit/trial.rs
+@@ -50,7 +50,8 @@
+ 
+ /// 只被内存类资源挡着（自己缺，或排头预留），有空的试跑名额，账面放得下，可用内存够，压力没到 critical。
+ pub(super) fn may_run(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger, cap: &Capacity, sys: &SysSample) -> bool {
+-    let Some(t) = &l.trial else { return false };
++    let off = Trial::default();
++    let t = l.trial.as_ref().unwrap_or(&off);
+     it.trial
+         && t.running < SLOTS
+         && sys.pressure != Pressure::Critical

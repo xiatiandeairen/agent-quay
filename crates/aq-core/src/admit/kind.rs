@@ -22,6 +22,11 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// 内存类：账面或实际余量不够，或系统报内存压力。
+    pub fn is_mem(&self) -> bool {
+        matches!(self, Kind::Mem | Kind::MemPressure)
+    }
+
     /// 给人看的「在等什么」。
     pub fn label(&self) -> String {
         match self {

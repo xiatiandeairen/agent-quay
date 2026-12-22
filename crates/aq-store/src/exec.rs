@@ -241,6 +241,19 @@ pub fn measured_before(c: &Connection, profile_key: &str, before: i64) -> Result
     )?)
 }
 
+/// 本机历史上单条命令的最大用量（MB），取最近 500 条有实测的；没有历史为 0。
+pub fn largest_peak_mb(c: &Connection) -> Result<i64> {
+    let mut largest = 0;
+    for st in ["ok", "failed", "timeout"] {
+        let mut q = c.prepare_cached(
+            "SELECT coalesce(max(peak_mem_mb), 0) FROM (SELECT peak_mem_mb FROM executions \
+             WHERE status = ?1 AND peak_mem_mb IS NOT NULL ORDER BY submitted_at DESC LIMIT 500)",
+        )?;
+        largest = largest.max(q.query_row([st], |r| r.get(0))?);
+    }
+    Ok(largest)
+}
+
 /// 全机最近 500 次实测：首次见到、也没有同类的命令取内存 p90。
 pub fn machine_history(c: &Connection) -> Result<MachineHistory> {
     let mut h = MachineHistory::default();

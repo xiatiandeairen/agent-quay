@@ -45,8 +45,9 @@ fn arb_ledger(cap: &Capacity) -> impl Strategy<Value = Ledger> {
         0i64..3,
         prop::sample::subsequence(PHONES.to_vec(), 0..=2),
         prop::sample::subsequence(ACCOUNTS.to_vec(), 0..=2),
+        prop::option::of((0..=trial::SLOTS, 0i64..3, 0i64..30_000)),
     )
-        .prop_map(move |(heavy, mem, sims, creating, big, phones, accs)| Ledger {
+        .prop_map(move |(heavy, mem, sims, creating, big, phones, accs, tr)| Ledger {
             heavy,
             mem_acct_mb: mem,
             mem_unused_mb: mem / 2,
@@ -55,6 +56,8 @@ fn arb_ledger(cap: &Capacity) -> impl Strategy<Value = Ledger> {
             creating: i64::from(creating && sims > 0),
             sims,
             big,
+            // 占名额的和没看清的都在运行中的非小任务里
+            trial: tr.map(|(running, fresh, largest_mb)| Trial { running: running.min(big), fresh: fresh.min(big), largest_mb }),
         })
 }
 
@@ -63,7 +66,8 @@ fn arb_item(i: usize, cap: &Capacity) -> impl Strategy<Value = Item> {
     let exec =
         (any::<bool>(), 1i64..=max_mem.max(2), prop::option::of(1i64..120), any::<bool>()).prop_map(move |(heavy, mem, est, overdue)| {
             let r = Resources { heavy, mem_mb: mem };
-            Item { id: format!("e{i}"), small: small(&r, est), overdue, demand: Demand::Exec(r) }
+            let small = small(&r, est);
+            Item { id: format!("e{i}"), small, trial: trial::eligible(&r, small, est), overdue, demand: Demand::Exec(r) }
         });
     let types = prop::collection::vec(
         prop::sample::select(vec![
@@ -87,7 +91,7 @@ fn arb_item(i: usize, cap: &Capacity) -> impl Strategy<Value = Item> {
                 })
                 .collect();
             let req = HoldRequest { devices, accounts: accs.into_iter().map(String::from).collect(), exclude: vec![], specs, for_s: None };
-            Item { id: format!("h{i}"), small: false, overdue: false, demand: Demand::Hold(req) }
+            Item { id: format!("h{i}"), small: false, trial: false, overdue: false, demand: Demand::Hold(req) }
         });
     prop_oneof![exec, hold]
 }
@@ -132,7 +136,8 @@ proptest! {
             let it = item(&items, &a.id);
             match &it.demand {
                 Demand::Exec(x) => {
-                    mem += x.mem_mb;
+                    // 试跑的先按最多 1G 记账
+                    mem += if a.via == Via::Trial { trial::booked_mb(x.mem_mb, 0) } else { x.mem_mb };
                     heavy += i64::from(x.heavy);
                     prop_assert!(!(x.heavy && sys.disk_free_mb < cap.disk_floor_mb), "{}: heavy admitted below the disk floor", a.id);
                 }
@@ -151,6 +156,11 @@ proptest! {
         prop_assert!(heavy <= cap.heavy_slots, "heavy {heavy} > slots {}", cap.heavy_slots);
         prop_assert!(sims <= cap.sim_slots, "simulators {sims} > slots {}", cap.sim_slots);
         prop_assert!(cold_groups <= 1, "{cold_groups} groups cold-booting at once");
+        let trials = r.admitted.iter().filter(|a| a.via == Via::Trial).count() as i64;
+        match &l0.trial {
+            Some(t) => prop_assert!(t.running + trials <= trial::SLOTS, "{trials} trials started with {} running", t.running),
+            None => prop_assert!(trials == 0, "{trials} trials started with the switch off"),
+        }
         prop_assert!(alone.len() <= 1, "{} admitted alone at once", alone.len());
         if let Some(a) = alone.first() {
             prop_assert!(l0.big == 0, "{} admitted alone while {} non-small tasks run", a.id, l0.big);
@@ -200,10 +210,11 @@ proptest! {
         mem_frac in 1i64..=100,
     ) {
         l0.big = 0;
+        l0.trial = l0.trial.map(|t| Trial { largest_mb: t.largest_mb, ..Trial::default() });
         l0.heavy = 0;
         sys.disk_free_mb = cap.disk_floor_mb + 1;
         let r = Resources { heavy: heavy && cap.heavy_slots > 0, mem_mb: (cap.physical_mem_mb * mem_frac / 100).max(1) };
-        items.insert(0, Item { id: "head".into(), small: false, overdue: true, demand: Demand::Exec(r) });
+        items.insert(0, Item { id: "head".into(), small: false, trial: false, overdue: true, demand: Demand::Exec(r) });
         let items = queued(&cap, items);
         prop_assume!(items.first().is_some_and(|i| i.id == "head"));
         let out = admit(&items, l0, &cap, &sys);

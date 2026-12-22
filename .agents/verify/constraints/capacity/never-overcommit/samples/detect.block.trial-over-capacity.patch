@@ -1,0 +1,12 @@
+expect-output: capacity
+diff --git a/crates/aq-core/src/admit/trial.rs b/crates/aq-core/src/admit/trial.rs
+--- a/crates/aq-core/src/admit/trial.rs
++++ b/crates/aq-core/src/admit/trial.rs
+@@ -54,7 +54,6 @@
+     it.trial
+         && t.running < SLOTS
+         && sys.pressure != Pressure::Critical
+-        && l.mem_acct_mb + SMALL_MEM_MB <= cap.mem_mb
+         && sys.mem_avail_mb >= floor_mb(t, sys)
+         && miss.iter().all(Kind::is_mem)
+ }

@@ -3,9 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::admit::trial::{self, Trial};
 use crate::admit::{admit, small, AdmitResult, Demand, Item, Ledger, SysSample};
 use crate::capacity::{Capacity, Limits};
-use crate::model::{AccountRow, DeviceRow, ExecStatus, ExecView, HoldStatus, HoldView, ReclaimReason};
+use crate::model::{AccountRow, DeviceRow, ExecStatus, ExecView, HoldStatus, HoldView, ReclaimReason, Resources};
 
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
@@ -16,6 +17,19 @@ pub struct Snapshot {
     pub accounts: Vec<AccountRow>,
     /// 这次检查同一事务里正要提交的 `aq run` 命令（没有时为空）：参数带着借到的设备 id 时提交那一刻就算在用。
     pub submitting: Vec<String>,
+    /// 试跑的记录；None 是开关关着。
+    pub trial: Option<TrialRuns>,
+}
+
+/// 试跑的记录（app 层在事务里读出）。
+#[derive(Debug, Clone, Default)]
+pub struct TrialRuns {
+    /// 靠试跑放行的执行 id。记录丢了的按原估计全额记账。
+    pub ids: HashSet<String>,
+    /// 其中实际用量超过过 1G 的：之后回落了也按原估计全额记账。
+    pub outgrown: HashSet<String>,
+    /// 本机历史上单条命令的最大用量（MB）。
+    pub largest_mb: i64,
 }
 
 /// 探测结果（app 层在事务里采集）。缺省视为「还活着/还在用」，宁可不收回也不误收回。
@@ -113,6 +127,20 @@ fn reclaim_holds(s: &Snapshot, p: &Probes, lim: &Limits, out: &mut Vec<Action>) 
     }
 }
 
+/// 运行中的执行此刻按多少记账；开着试跑时顺带记下它占不占试跑名额、看清了没有。
+fn book_running(e: &ExecView, r: &Resources, used_mb: i64, big: bool, (s, p): (&Snapshot, &Probes), l: &mut Ledger) -> Resources {
+    let (Some(runs), Some(t)) = (&s.trial, &mut l.trial) else { return *r };
+    let age_ms = s.now_ms - e.started_at.unwrap_or(s.now_ms);
+    t.fresh += i64::from(big && age_ms < trial::STAGGER_MS);
+    // runner 不在的没人盯着，按原估计全额记
+    if !runs.ids.contains(&e.id) || gone(p, &e.id) {
+        return *r;
+    }
+    t.running += i64::from(age_ms < trial::TRIAL_MS);
+    let mem_mb = if runs.outgrown.contains(&e.id) { r.mem_mb.max(used_mb) } else { trial::booked_mb(r.mem_mb, used_mb) };
+    Resources { mem_mb, ..*r }
+}
+
 /// 当前占用：运行中的执行 + 已分配借用的设备和账号（本轮被收回的借用只释放账号和真机，模拟器删完前仍计内存）。
 fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledger {
     let reclaimed: Vec<&str> = actions
@@ -124,11 +152,16 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
         .collect();
     let interrupted: Vec<&str> =
         actions.iter().filter_map(|a| if let Action::Interrupt(id) = a { Some(id.as_str()) } else { None }).collect();
-    let mut l = Ledger::default();
+    let trial = s.trial.as_ref().map(|t| Trial { largest_mb: t.largest_mb, ..Trial::default() });
+    let mut l = Ledger { trial, ..Ledger::default() };
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Running && !interrupted.contains(&e.id.as_str())) {
         if let Some(r) = &e.res {
-            l.add_exec(r, p.group_mem_mb.get(&e.id).copied().unwrap_or(0));
-            l.big += i64::from(!small(r, e.est_s));
+            let used = p.group_mem_mb.get(&e.id).copied().unwrap_or(0);
+            // 大小按原估计判断：试跑中记账降到 1G，不等于它是小任务
+            let big = !small(r, e.est_s);
+            l.big += i64::from(big);
+            let booked = book_running(e, r, used, big, (s, p), &mut l);
+            l.add_exec(&booked, used);
         }
     }
     for d in &s.devices {
@@ -154,14 +187,17 @@ fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
         if let Some(r) = e.res {
             let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
-            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue }));
+            let small = small(&r, e.est_s);
+            let trial = trial::eligible(&r, small, e.est_s);
+            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small, trial, overdue }));
         }
     }
     let allocated: Vec<&str> = s.devices.iter().map(|d| d.hold_id.as_str()).collect();
     for h in s.holds.iter().filter(|h| h.status == HoldStatus::Waiting) {
         let respawn = actions.contains(&Action::RespawnHold(h.id.clone()));
         if respawn || !allocated.contains(&h.id.as_str()) {
-            v.push((h.requested_at, Item { id: h.id.clone(), demand: Demand::Hold(h.request.clone()), small: false, overdue: false }));
+            let demand = Demand::Hold(h.request.clone());
+            v.push((h.requested_at, Item { id: h.id.clone(), demand, small: false, trial: false, overdue: false }));
         }
     }
     v.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));

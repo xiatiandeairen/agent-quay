@@ -138,6 +138,17 @@ impl Ctx {
         let _ = std::fs::remove_file(self.dirs.used_file(id)); // 文件不在就算已删
     }
 
+    /// 记下这条执行是不是靠试跑放行的，在它变成运行中的同一事务里、提交前写好。
+    /// 不是试跑的要删掉旧记录（上次写完还没提交就崩溃会留下），不然会按 1G 少记。写失败按原估计全额记账，偏保守。
+    pub fn mark_trial(&self, id: &str, on_trial: bool) {
+        let f = self.dirs.trial_file(id);
+        if !on_trial {
+            let _ = std::fs::remove_file(f); // 多半本来就没有
+        } else if let Err(e) = std::fs::write(f, b"") {
+            self.log_note(id, &format!("cannot record the trial ({e}); booked at the full estimate"));
+        }
+    }
+
     pub fn now(&self) -> i64 {
         self.clock.now_ms()
     }

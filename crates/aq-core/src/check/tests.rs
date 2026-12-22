@@ -245,3 +245,78 @@ fn allocated_waiting_hold_counts_sim_memory_not_requeued() {
     let pl = plan(&s, &probes(), &cap, &Limits::default());
     assert!(pl.admit.admitted.is_empty());
 }
+
+mod trial_runs {
+    use super::*;
+    use crate::admit::trial::TRIAL_MS;
+    use crate::admit::{Pressure, Via};
+
+    const NOW: i64 = 1_000_000;
+
+    fn light(id: &str, status: ExecStatus, started_at: Option<i64>, est_s: Option<i64>) -> ExecView {
+        let res = Some(Resources { heavy: false, mem_mb: 5_000 });
+        ExecView { res, est_s, started_at, ..ex(id, status, NOW - 60_000) }
+    }
+    fn go(marked: bool, started_at: i64, used_mb: i64) -> Option<Via> {
+        let execs = vec![light("t", ExecStatus::Running, Some(started_at), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let ids = if marked { HashSet::from(["t".to_string()]) } else { HashSet::new() };
+        let s = Snapshot { now_ms: NOW, execs, trial: Some(TrialRuns { ids, ..TrialRuns::default() }), ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), used_mb);
+        // 容量 5.5G：t 按 1G 记时还放得下一条试跑，按 5G 全额再加 1G 就超了
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        plan(&s, &p, &cap, &Limits::default()).admit.admitted.first().map(|a| a.via)
+    }
+
+    #[test]
+    fn slot_frees_after_the_trial_window() {
+        assert_eq!(go(true, NOW - TRIAL_MS + 1, 100), None, "名额还占着");
+        assert_eq!(go(true, NOW - TRIAL_MS, 100), Some(Via::Trial));
+    }
+
+    #[test]
+    fn using_over_1g_or_a_lost_record_books_the_full_estimate() {
+        assert_eq!(go(true, NOW - TRIAL_MS, 2_000), None, "实际超过 1G 恢复全额");
+        assert_eq!(go(false, NOW - TRIAL_MS, 100), None, "记录丢了按原估计全额记账");
+    }
+
+    #[test]
+    fn a_trial_that_once_outgrew_1g_stays_at_the_full_estimate() {
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let ids = HashSet::from(["t".to_string()]);
+        let trial = Some(TrialRuns { outgrown: ids.clone(), ids, largest_mb: 0 });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        assert!(plan(&s, &p, &cap, &Limits::default()).admit.admitted.is_empty());
+    }
+
+    #[test]
+    fn a_trial_whose_runner_is_gone_books_the_full_estimate() {
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let trial = Some(TrialRuns { ids: HashSet::from(["t".to_string()]), ..TrialRuns::default() });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        p.runner_gone.insert("t".into(), true);
+        p.group_alive.insert("t".into(), true);
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        assert!(plan(&s, &p, &cap, &Limits::default()).admit.admitted.is_empty());
+    }
+
+    #[test]
+    fn a_trial_still_counts_as_a_big_task() {
+        let head = ExecView { submitted_at: 0, ..ex("head", ExecStatus::Queued, 0) };
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), head];
+        let trial = Some(TrialRuns { ids: HashSet::from(["t".to_string()]), ..TrialRuns::default() });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        assert!(plan(&s, &p, &Capacity::default(), &Limits::default()).admit.admitted.is_empty(), "试跑还在跑，排头不单独放行");
+    }
+}

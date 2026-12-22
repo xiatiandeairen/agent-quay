@@ -7,36 +7,11 @@ use crate::capacity::Capacity;
 use crate::model::{DeviceType, HoldRequest, Resources};
 
 mod kind;
+mod sys;
+pub mod trial;
 pub use kind::Kind;
-
-/// 系统报的内存压力（macOS `kern.memorystatus_vm_pressure_level`：1 正常、2 warn、4 critical）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Pressure {
-    #[default]
-    Normal,
-    Warn,
-    Critical,
-}
-
-/// 系统实测值。
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct SysSample {
-    pub mem_total_mb: i64,
-    /// 内核判断的可用内存（macOS：`kern.memorystatus_level` 空闲百分比 × 物理内存）。
-    pub mem_avail_mb: i64,
-    pub disk_total_mb: i64,
-    pub disk_free_mb: i64,
-    pub pressure: Pressure,
-    /// 距上次采样正在往交换区换出（换出页数增量超过阈值）。
-    pub swapping: bool,
-}
-
-impl SysSample {
-    /// 内存吃紧：压力不是正常，或正在换出。
-    pub fn mem_tight(&self) -> bool {
-        self.pressure != Pressure::Normal || self.swapping
-    }
-}
+pub use sys::{Pressure, SysSample};
+use trial::Trial;
 
 /// 冷启动要串行的设备：iOS 模拟器、Android 实例（建一台要 30 秒以上、占满 CPU 和磁盘）。浏览器会话 2 秒内起来，不算。
 pub fn cold_boot(t: DeviceType) -> bool {
@@ -65,6 +40,8 @@ pub struct Ledger {
     pub sims: i64,
     /// 运行中的非小任务条数（见 [`small`]）：为 0 时久等的排头才能单独放行。
     pub big: i64,
+    /// 试跑用的账；None 是开关关着。
+    pub trial: Option<Trial>,
 }
 
 impl Ledger {
@@ -103,6 +80,8 @@ pub enum Via {
     Lane,
     /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存。
     Alone,
+    /// 被内存挡着，占一个试跑名额先跑起来，按实际占用记账（见 [`trial`]）。
+    Trial,
 }
 
 /// 一次放行的结果：真机分到哪几台（按请求顺序，模拟器为 None）。
@@ -119,6 +98,8 @@ pub struct Item {
     pub demand: Demand,
     /// 执行是小任务（见 [`small`]）。借用恒为 false。
     pub small: bool,
+    /// 执行可以试跑（见 [`trial::eligible`]）。借用恒为 false。
+    pub trial: bool,
     /// 执行已排队超过单独放行的门槛（`Limits::alone_after_ms`）。借用恒为 false。
     pub overdue: bool,
 }
@@ -251,6 +232,7 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
 fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     l.heavy += i64::from(n.heavy);
     l.big += i64::from(!n.small && n.devices.is_empty());
+    trial::note_admitted(n, &mut l.trial);
     for (t, d) in n.devices.iter().zip(picked) {
         if let Some(d) = d {
             l.devices.insert(d.clone());
@@ -321,20 +303,39 @@ fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n
 pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> AdmitResult {
     let mut out = AdmitResult::default();
     let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
+    // 这一轮不再试跑：前面有只缺内存、已等满单独放行门槛的（一直有试跑在跑，它就等不到），或已有一条单独放行
+    let mut no_trials = false;
     for it in items {
         let mut n = need_of(&it.demand, cap);
         n.small = it.small;
         let (miss, picked) = lacking(&n, &l, cap, sys);
+        if trial::must_stagger(it, &n, &miss, &l, sys) {
+            // 照常占排头，不然后面小一点的命令一直插队
+            no_trials |= it.overdue;
+            reserved.get_or_insert_with(|| (it.id.clone(), BTreeSet::from([Kind::Mem])));
+            out.waiting_for.insert(it.id.clone(), vec![Kind::Mem]);
+            continue;
+        }
         let head_blocks = reserved.as_ref().filter(|(_, r)| touches(&n, r));
         if miss.is_empty() && head_blocks.is_none() {
             let via = if n.small && lane_helped(&n, &l, cap, sys, reserved.as_ref()) { Via::Lane } else { Via::Normal };
             admit_one(&mut out, &mut l, cap, it, &n, picked, via);
             continue;
         }
+        if !no_trials && trial::may_run(it, &miss, &l, cap, sys) {
+            n.mem = trial::booked_mb(n.mem, 0);
+            if let Some(t) = &mut l.trial {
+                t.running += 1;
+            }
+            admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Trial);
+            continue;
+        }
         if reserved.is_none() && goes_alone(it, &miss, &l) {
+            no_trials = true;
             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
             continue;
         }
+        no_trials |= it.overdue && !miss.is_empty() && miss.iter().all(Kind::is_mem);
         if miss.contains(&Kind::DiskFull) {
             out.disk_full.insert(it.id.clone(), DiskGap { free_mb: sys.disk_free_mb, floor_mb: cap.disk_floor_mb });
         }
@@ -393,3 +394,5 @@ mod invariant_tests;
 mod lane_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trial_tests;

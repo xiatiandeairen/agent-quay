@@ -13,6 +13,8 @@ pub struct Dirs {
     pub db: PathBuf,
     pub locks: PathBuf,
     pub holds: PathBuf,
+    /// 靠试跑放行的执行，每条一个文件（文件名是执行 id；空的，实际用量超过 1G 后写进内容）。丢了只会按原估计全额记账。
+    pub trials: PathBuf,
     pub logs: PathBuf,
     pub aq_log: PathBuf,
 }
@@ -48,6 +50,7 @@ impl Dirs {
             db: state.join("aq.db"),
             locks: state.join("locks"),
             holds: state.join("holds"),
+            trials: state.join("trials"),
             logs: state.join("logs"),
             aq_log: state.join("aq.log"),
         }
@@ -55,7 +58,7 @@ impl Dirs {
 
     /// 建目录并确认可写；写不进去时报错并给出具体路径（沙箱需放行这个目录）。
     pub fn ensure(&self) -> Result<(), String> {
-        for d in [&self.state, &self.locks, &self.holds, &self.logs] {
+        for d in [&self.state, &self.locks, &self.holds, &self.trials, &self.logs] {
             fs::create_dir_all(d).map_err(|e| unwritable(d, &e))?;
         }
         let probe = self.state.join(".write-test");
@@ -69,6 +72,9 @@ impl Dirs {
     }
     pub fn log_file(&self, exec_id: &str) -> PathBuf {
         self.logs.join(format!("{exec_id}.log"))
+    }
+    pub fn trial_file(&self, exec_id: &str) -> PathBuf {
+        self.trials.join(exec_id)
     }
     pub fn used_file(&self, hold_id: &str) -> PathBuf {
         self.holds.join(format!("{hold_id}.used"))
