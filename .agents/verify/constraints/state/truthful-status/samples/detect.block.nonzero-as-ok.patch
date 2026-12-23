@@ -1,4 +1,3 @@
-expect-output: exit_65_failed
 diff --git a/src/app/monitor.rs b/src/app/monitor.rs
 --- a/src/app/monitor.rs
 +++ b/src/app/monitor.rs

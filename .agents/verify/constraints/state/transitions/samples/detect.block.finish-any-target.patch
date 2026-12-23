@@ -1,4 +1,3 @@
-expect-output: running → queued
 diff --git a/crates/aq-store/src/exec.rs b/crates/aq-store/src/exec.rs
 --- a/crates/aq-store/src/exec.rs
 +++ b/crates/aq-store/src/exec.rs

@@ -16,7 +16,7 @@ fn run_without_command_is_usage() {
 }
 
 #[test]
-fn true_ok_with_log() {
+fn av_truthful_status_true_ok_with_log() {
     let e = Env::new();
     let r = e.aq(&["run", "--", "true"]);
     assert_eq!((r.code, r.status()), (0, "ok"), "{}", r.stdout);
@@ -26,7 +26,7 @@ fn true_ok_with_log() {
 }
 
 #[test]
-fn exit_65_failed() {
+fn av_truthful_status_exit_65_failed() {
     let e = Env::new();
     let r = e.aq(&["run", "--", "sh", "-c", "exit 65"]);
     assert_eq!((r.code, r.status(), r.one()["exit_code"].as_i64()), (1, "failed", Some(65)));
@@ -88,7 +88,7 @@ fn runs_in_calling_directory() {
 }
 
 #[test]
-fn timeout_kills_whole_group() {
+fn av_leases_bounded_timeout_kills_whole_group() {
     let e = Env::new();
     e.env("AQ_T_TIMEOUT_MIN_S", "2").env("AQ_T_TIMEOUT_MAX_S", "2");
     let marker = e.path("child-alive");
@@ -145,7 +145,7 @@ fn cancel_unknown_is_usage() {
 }
 
 #[test]
-fn command_not_found_is_127() {
+fn av_truthful_status_command_not_found_is_127() {
     let e = Env::new();
     let r = e.aq(&["run", "--", "no-such-command-aq"]);
     assert_eq!((r.status(), r.one()["exit_code"].as_i64()), ("failed", Some(127)));
@@ -250,7 +250,7 @@ fn cancel_gives_up_waiting_with_cancel_requested() {
 }
 
 #[test]
-fn cancel_racing_natural_exit_reports_real_outcome() {
+fn av_truthful_status_cancel_racing_natural_exit_reports_real_outcome() {
     let e = Env::new();
     // runner 5 秒才查一次撤销请求（排队轮询也是 5 秒），命令开始后 1 秒就自己结束：撤销请求还没被处理，命令已经退出
     e.set_sys_with(serde_json::json!({"pressure": "normal", "swapping": false})); // 不受本机真实内存压力影响
@@ -263,7 +263,7 @@ fn cancel_racing_natural_exit_reports_real_outcome() {
 }
 
 #[test]
-fn concurrent_cancels_stop_once() {
+fn av_at_most_once_concurrent_cancels_stop_once() {
     let e = Env::new();
     let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "30"]);
     assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));

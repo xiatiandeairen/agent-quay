@@ -68,7 +68,7 @@ fn over_physical_memory_rejected_unschedulable() {
 }
 
 #[test]
-fn over_capacity_queues_then_runs_alone() {
+fn av_progress_over_capacity_queues_then_runs_alone() {
     // 容量 64M、物理内存 36G：记账 120M 超过容量、不超过物理内存 → 排队等内存，等满门槛后单独开始
     let e = Env::new();
     e.env("AQ_T_ALONE_AFTER_S", "2");

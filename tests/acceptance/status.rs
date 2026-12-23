@@ -24,7 +24,7 @@ fn overview_has_seven_fields_and_lists_everything() {
 }
 
 #[test]
-fn multi_id_wait_exit_code_by_priority() {
+fn av_truthful_status_multi_id_wait_exit_code_by_priority() {
     let e = Env::new();
     let ok = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1"]);
     let bad = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "1", "--exit", "2"]);

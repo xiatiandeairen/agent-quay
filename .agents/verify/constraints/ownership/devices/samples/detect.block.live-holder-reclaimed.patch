@@ -1,4 +1,3 @@
-expect-output: reclaimed_when_holder_gone_or_expired
 diff --git a/crates/aq-core/src/devname.rs b/crates/aq-core/src/devname.rs
 --- a/crates/aq-core/src/devname.rs
 +++ b/crates/aq-core/src/devname.rs

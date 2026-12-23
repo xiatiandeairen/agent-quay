@@ -196,7 +196,7 @@ fn help_shows_device_types_spec_form_and_examples() {
 }
 
 #[test]
-fn android_avd_goes_with_the_instance_and_leftovers_are_swept() {
+fn av_devices_android_avd_goes_with_the_instance_and_leftovers_are_swept() {
     let e = Env::new();
     let r = e.aq(&["hold", "android-emu@35:pixel_7"]);
     let name = e.dev_name(&r.id(), 1);

@@ -169,7 +169,7 @@ fn fake_agent(e: &Env, inner: &str) -> std::process::Child {
 }
 
 #[test]
-fn owner_exit_reclaims_and_deletes_sim() {
+fn av_leases_bounded_owner_exit_reclaims_and_deletes_sim() {
     let e = Env::new();
     let mut agent = fake_agent(&e, &format!("{AQ} hold ios-sim --account a > {}", e.path("out").display()));
     assert!(until(10, || e.q_i64("SELECT count(*) FROM holds WHERE status='held'") == 1));
@@ -184,7 +184,7 @@ fn owner_exit_reclaims_and_deletes_sim() {
 }
 
 #[test]
-fn pid_reused_with_other_start_time_reclaims() {
+fn av_leases_bounded_pid_reused_with_other_start_time_reclaims() {
     let e = Env::new();
     e.aq(&["status"]); // 先建好库，下面轮询时表已存在
     let mut agent = fake_agent(&e, &format!("{AQ} hold ios-device > {}", e.path("out").display()));
@@ -198,7 +198,7 @@ fn pid_reused_with_other_start_time_reclaims() {
 }
 
 #[test]
-fn idle_reclaim() {
+fn av_leases_bounded_idle_reclaim() {
     let e = Env::new();
     e.env("AQ_T_IDLE_RECLAIM_S", "2");
     let idle = e.aq(&["hold", "ios-device"]);

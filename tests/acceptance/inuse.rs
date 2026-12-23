@@ -19,7 +19,7 @@ fn reason_logged(e: &Env, id: &str, reason: &str) -> bool {
 }
 
 #[test]
-fn hold_time_reclaims_device_in_use() {
+fn av_leases_bounded_hold_time_reclaims_device_in_use() {
     let e = Env::new();
     e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_DEFAULT_HOLD_S", "6");
     let h = e.aq(&["hold", "ios-sim"]);

@@ -1,0 +1,8 @@
+constraint: tests/acceptance/interface.txt 变了的改动里，skills/agent-quay/SKILL.md 也改了（和 HEAD 与 main 的分叉点比，含没提交的改动）
+why: AGENTS.md「对外命令、输出、退出码变了，同一个提交里改 skills/agent-quay/SKILL.md」。agent 靠 SKILL.md 调 aq，接口变了而文档没跟上，调用方会按旧写法出错
+type: static
+command: sh .agents/verify/constraints/contract/skill-follows-interface/check.sh
+update_when: 对外接口的范围有意扩大（如把 JSON 字段名也纳入基线）
+gaps:
+- SKILL.md 改了，但改的内容和接口变化对不上：只查「改了」，不查「改对了」，靠审视
+- 用 AQ_UPDATE_INTERFACE=1 重新生成基线同时随手改一行 SKILL.md：机器挡不住，靠审视

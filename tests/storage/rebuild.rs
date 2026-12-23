@@ -34,7 +34,7 @@ fn assert_fresh(s: &Store) {
 
 // 旧版本（含迁移时代的 1～5）的账本：清空重建，并告诉调用方
 #[test]
-fn older_ledger_is_rebuilt() {
+fn av_rebuild_on_schema_change_older_ledger_is_rebuilt() {
     for v in [1, 3, 5] {
         let d = tempfile::tempdir().unwrap();
         let s = Store::open(&old_ledger(d.path(), v)).unwrap();
@@ -45,7 +45,7 @@ fn older_ledger_is_rebuilt() {
 
 // 版本号不同就重建，不分新旧
 #[test]
-fn other_version_is_rebuilt_too() {
+fn av_rebuild_on_schema_change_other_version_is_rebuilt_too() {
     let d = tempfile::tempdir().unwrap();
     let s = Store::open(&old_ledger(d.path(), aq_store::SCHEMA_VERSION + 1)).unwrap();
     assert!(s.rebuilt());
@@ -54,7 +54,7 @@ fn other_version_is_rebuilt_too() {
 
 // 新建的空库不算重建；版本对上的账本原样保留
 #[test]
-fn fresh_and_current_ledgers_are_kept() {
+fn av_rebuild_on_schema_change_fresh_and_current_ledgers_are_kept() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("aq.db");
     let s = Store::open(&p).unwrap();
@@ -71,7 +71,7 @@ fn fresh_and_current_ledgers_are_kept() {
 
 // 结构版本由 schema.sql 的内容决定：改了 schema.sql，版本号就变，下次打开就重建
 #[test]
-fn schema_version_follows_schema_sql() {
+fn av_rebuild_on_schema_change_schema_version_follows_schema_sql() {
     let sql = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/crates/aq-store/schema.sql")).unwrap();
     let mut h: u32 = 0x811c_9dc5;
     for b in &sql {

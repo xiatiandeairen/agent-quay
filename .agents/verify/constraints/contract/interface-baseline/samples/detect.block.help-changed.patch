@@ -1,4 +1,3 @@
-expect-output: interface_matches_baseline
 diff --git a/src/cli.rs b/src/cli.rs
 --- a/src/cli.rs
 +++ b/src/cli.rs

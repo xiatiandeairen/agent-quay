@@ -1,4 +1,3 @@
-expect-output: src/app/sweep.rs
 diff --git a/src/app/sweep.rs b/src/app/sweep.rs
 --- a/src/app/sweep.rs
 +++ b/src/app/sweep.rs

@@ -246,7 +246,7 @@ mod tests {
     }
 
     #[test]
-    fn exit_codes_follow_doc() {
+    fn av_truthful_status_exit_codes_follow_doc() {
         use ExecStatus as E;
         use HoldStatus as H;
         let exec = [

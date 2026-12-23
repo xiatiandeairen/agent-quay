@@ -105,7 +105,7 @@ fn head_build_waiting_for_memory_blocks_later_sim() {
 }
 
 #[test]
-fn cancel_racing_admission_never_leaves_running_command() {
+fn av_at_most_once_cancel_racing_admission_never_leaves_running_command() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
     for i in 0..5 {
         let blocker = sub(&e, "0", true, 1024, &["fake-task", "--secs", "1"]);

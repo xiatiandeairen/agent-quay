@@ -1,0 +1,45 @@
+diff --git a/tests/acceptance/interface.txt b/tests/acceptance/interface.txt
+--- a/tests/acceptance/interface.txt
++++ b/tests/acceptance/interface.txt
+@@ -11,7 +11,7 @@
+   status   Show the machine or the given ids; --wait waits until all finish or time runs out; --top shows a live dashboard
+   cancel   Cancel a queued or running execution; for a running one, waits until it has stopped
+   hold     Borrow a set of devices and accounts: aq hold <device>[@<version>][:<model>]... [--account <name>]...
+-  release  Return a whole hold
++  release  Return a whole hold and its devices
+   help     Print this message or the help of the given subcommand(s)
+ 
+ Options:
+@@ -86,7 +86,7 @@
+ 
+ ## aq release --help
+ 
+-Return a whole hold
++Return a whole hold and its devices
+ 
+ Usage: aq release [OPTIONS] <ID>
+ 
+diff --git a/src/cli.rs b/src/cli.rs
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -76,7 +76,7 @@
+         #[arg(long)]
+         human: bool,
+     },
+-    /// Return a whole hold
++    /// Return a whole hold and its devices
+     Release {
+         id: String,
+         #[arg(long)]
+diff --git a/skills/agent-quay/SKILL.md b/skills/agent-quay/SKILL.md
+--- a/skills/agent-quay/SKILL.md
++++ b/skills/agent-quay/SKILL.md
+@@ -34,7 +34,7 @@
+ 
+ 1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。要先编译的，编译拿到终态后再借，借期不被排队耗掉。
+    - 要特定系统版本或机型时，在设备类型后写 `@版本:机型`，如 `ios-sim@26.2`（写法见 `aq hold --help`）。
+-   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
++   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。 <!-- returns the devices too -->
+    - `waiting`：`aq status <借用id> --wait <秒>` 等到 `held`。
+    - 真机（`ios-device`、`android-device`）只借用户在 `~/.config/aq/config.toml` 的 `[ios-device]`、`[android-device]` 段 `ids` 里登记过、此刻连得上的（有线或同网无线都算）。没登记的手机可能是用户自用的，aq 不会借出；这个文件只由用户改，你不要改。
+    - 要借某一台真机时写 `ios-device:<id>`、`android-device:<id>`（id 是 `ids` 里登记的），不写按配置顺序挑空闲的。那台被别人借着时 `waiting`，`waiting_for` 带 `device:<id>`；没登记的 `rejected unschedulable`，连不上的 `rejected device_unavailable`。

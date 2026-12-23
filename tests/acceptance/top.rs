@@ -73,7 +73,7 @@ fn assert_same_as_status(e: &Env) -> Rows {
 
 // 任务数和等待原因与 aq status 一致（规则 contract/top-json-matches-status）
 #[test]
-fn json_tasks_and_wait_reasons_match_status() {
+fn av_top_json_matches_status_json_tasks_and_wait_reasons_match_status() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
     assert_eq!(assert_same_as_status(&e).len(), 0, "空机器");
     let cmd = ["fake-task", "--secs", "60"];

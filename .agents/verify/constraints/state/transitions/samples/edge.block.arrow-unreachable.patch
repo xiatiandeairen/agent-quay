@@ -1,4 +1,3 @@
-expect-output: 没有任何存储函数能走到
 diff --git a/crates/aq-store/src/hold.rs b/crates/aq-store/src/hold.rs
 --- a/crates/aq-store/src/hold.rs
 +++ b/crates/aq-store/src/hold.rs

@@ -1,10 +1,9 @@
-constraint: "同一时刻，`aq status --top --json` 里的执行（id、状态、running 和 queued 的数量）、借用（id、状态）和每个任务的等待原因，与 `aq status` 一致"
-why: "AgentTug 看板 T1 的验收 U5「同一时刻对比 → 任务数和等待原因与 aq 一致」（定稿标了长期守）。看板读 --top --json，agent 读 aq status，两条输出路径各自拼字段，改一边漏另一边时，人看到的和 agent 看到的就不一样"
-type: integration
-command: sh .agents/verify/constraints/contract/top-json-matches-status/check.sh
-setup: 无；本机按工作区约定经 `aq run` 排队跑
-skip_when: 这次改动只碰了文档、README、skills/
+constraint: 同一时刻，`aq status --top --json` 里的执行（id、状态、running 和 queued 的数量）、借用（id、状态）和每个任务的等待原因，与 `aq status` 一致
+why: AgentTug 看板 T1 的验收 U5「同一时刻对比 → 任务数和等待原因与 aq 一致」（定稿标了长期守）。看板读 --top --json，agent 读 aq status，两条输出路径各自拼字段，改一边漏另一边时，人看到的和 agent 看到的就不一样
+type: test
+tests:
+- av_top_json_matches_status_json_tasks_and_wait_reasons_match_status
 update_when: 等待原因的英文词（src/app/top.rs 的 kind_en）或 waiting_for 的取值有意改了
 gaps:
-  - 测试造出来的等待原因只有重任务名额、内存压力和磁盘；模拟器、真机、账号类的原因只有借用会等，--top --json 的借用不带等待原因
-  - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防
+- 测试造出来的等待原因只有重任务名额、内存压力和磁盘；模拟器、真机、账号类的原因只有借用会等，--top --json 的借用不带等待原因
+- 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

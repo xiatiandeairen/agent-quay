@@ -74,7 +74,7 @@ fn hold_changes(seen: &mut std::collections::BTreeSet<(&'static str, String)>, b
 }
 
 #[test]
-fn store_transitions_follow_the_arrows() {
+fn av_transitions_store_transitions_follow_the_arrows() {
     use aq_core::model::ExecStatus;
     type ExecOp = (String, Box<dyn Fn(&Conn) -> aq_store::Result<bool>>);
     let mut ops: Vec<ExecOp> = vec![
@@ -119,7 +119,7 @@ fn store_transitions_follow_the_arrows() {
 
 // 撤销和自然结束同时到，只有先到的那个写进去
 #[test]
-fn cancel_and_finish_race_writes_once() {
+fn av_transitions_cancel_and_finish_race_writes_once() {
     let (_d, s) = fresh();
     seed_exec(s.conn(), aq_core::model::ExecStatus::Running);
     let f = aq_store::Finish {

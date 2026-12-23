@@ -60,7 +60,7 @@ fn open_failure_rolls_back_group() {
 }
 
 #[test]
-fn browser_not_idle_reclaimed_but_hold_time_closes_session() {
+fn av_leases_bounded_browser_not_idle_reclaimed_but_hold_time_closes_session() {
     let e = Env::new();
     e.env("AQ_T_IDLE_RECLAIM_S", "2").env("AQ_T_DEFAULT_HOLD_S", "6");
     let r = e.aq(&["hold", "browser"]);

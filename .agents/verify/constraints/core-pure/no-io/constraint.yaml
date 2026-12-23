@@ -1,0 +1,9 @@
+constraint: aq-core 的非测试代码不做 IO：不调用文件、网络、时间、进程、线程、环境变量、标准输入输出的 API，不写 unsafe（清单见 clippy.toml）；直接依赖只能是 allow.txt 列的 blake3、serde、serde_json（dev 依赖不管）
+why: AGENTS.md 硬约束「aq-core 不做 IO、不读时间、不起进程，要用就加 ports 里的 trait，由 aq-sys 实现」：放行和收回的判断全在 aq-core，靠它纯才能用属性测试和单元测试把这些规则测透（capacity/never-overcommit、lease/exclusive 等都依赖这一点）
+type: static
+command: sh .agents/verify/constraints/core-pure/no-io/check.sh
+update_when: aq-core 拆分或改名；纯计算 API 被误列进 clippy.toml；allow.txt 要加的 crate 经人确认不做 IO
+gaps:
+- 清单之外的 IO 入口（如 std::fs::remove_dir、std::os::unix::fs 的扩展方法）：按需补进 clippy.toml
+- allow.txt 里的 crate 的间接依赖不查；这几个本身不做 IO
+- 用 .cargo/config.toml 换掉 rustc 包装、伪造 clippy 输出：检查不防

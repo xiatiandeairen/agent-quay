@@ -18,7 +18,7 @@ fn reconcile(e: &Env) {
 }
 
 #[test]
-fn two_ledgers_never_delete_each_others_devices() {
+fn av_devices_two_ledgers_never_delete_each_others_devices() {
     let a = Env::new();
     let b = second_ledger(&a);
     assert_ne!(a.ledger(), b.ledger());
@@ -50,7 +50,7 @@ fn two_ledgers_never_delete_each_others_devices() {
 }
 
 #[test]
-fn legacy_names_reclaimed_only_by_default_ledger() {
+fn av_devices_legacy_names_reclaimed_only_by_default_ledger() {
     let other = Env::new();
     let default = second_ledger(&other);
     // 默认账本：状态目录在 $HOME/.local/state/aq
@@ -65,7 +65,7 @@ fn legacy_names_reclaimed_only_by_default_ledger() {
 }
 
 #[test]
-fn default_ledger_deletes_other_ledgers_idle_simulators_only() {
+fn av_devices_default_ledger_deletes_other_ledgers_idle_simulators_only() {
     let other = Env::new();
     let default = second_ledger(&other);
     default.env("XDG_STATE_HOME", &default.path(".local/state").to_string_lossy());
@@ -97,7 +97,7 @@ fn default_ledger_deletes_other_ledgers_idle_simulators_only() {
 }
 
 #[test]
-fn non_default_ledgers_never_delete_other_ledgers_simulators() {
+fn av_devices_non_default_ledgers_never_delete_other_ledgers_simulators() {
     let a = Env::new();
     let b = second_ledger(&a);
     b.env("AQ_T_IDLE_RECLAIM_S", "1");
@@ -143,7 +143,7 @@ fn running_emus(e: &Env) -> Vec<String> {
 }
 
 #[test]
-fn default_ledger_reclaims_other_ledgers_devices_when_holder_exits() {
+fn av_devices_default_ledger_reclaims_other_ledgers_devices_when_holder_exits() {
     let (default, temp) = default_and_temp();
     let out = temp.path("out");
     let mut agent = temp.as_process(
@@ -176,7 +176,7 @@ fn default_ledger_reclaims_other_ledgers_devices_when_holder_exits() {
 }
 
 #[test]
-fn default_ledger_reclaims_other_ledgers_devices_after_hold_time() {
+fn av_devices_default_ledger_reclaims_other_ledgers_devices_after_hold_time() {
     let (default, temp) = default_and_temp();
     let h = temp.aq(&["hold", "android-emu", "browser", "--for", "3s"]);
     assert_eq!(h.status(), "held", "{}", h.stdout);
@@ -195,7 +195,7 @@ fn default_ledger_reclaims_other_ledgers_devices_after_hold_time() {
 }
 
 #[test]
-fn non_default_ledgers_never_reclaim_by_owner() {
+fn av_devices_non_default_ledgers_never_reclaim_by_owner() {
     let (default, temp) = default_and_temp();
     let other = Env::new();
     other.env("HOME", &default.dir.path().to_string_lossy());

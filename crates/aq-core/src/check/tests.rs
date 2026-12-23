@@ -91,14 +91,14 @@ fn in_use(id: &str) -> Probes {
 }
 
 #[test]
-fn u1_owner_exit_reclaims_even_in_use() {
+fn av_leases_bounded_owner_exit_reclaims_even_in_use() {
     let mut p = in_use("h");
     p.owner_alive.insert("h".into(), false);
     assert_eq!(actions(&one(MIN, held_with("h", DeviceType::IosSim)), &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)]);
 }
 
 #[test]
-fn u2_never_used_idle_at_threshold() {
+fn av_leases_bounded_never_used_idle_at_threshold() {
     let h = || held_with("h", DeviceType::IosSim);
     assert!(actions(&one(29 * MIN, h()), &probes()).is_empty(), "29 分不收");
     assert_eq!(actions(&one(30 * MIN, h()), &probes()), [Action::Reclaim("h".into(), ReclaimReason::Idle)], "30 分收（闲置）");
@@ -120,7 +120,7 @@ fn in_use_marks_used_and_is_not_idle() {
 }
 
 #[test]
-fn u4_default_hold_time_reclaims_in_use() {
+fn av_leases_bounded_default_hold_time_reclaims_in_use() {
     assert_eq!(
         actions(&one(60 * MIN, held_with("h", DeviceType::IosSim)), &in_use("h")),
         [Action::Reclaim("h".into(), ReclaimReason::Expired)]
@@ -133,7 +133,7 @@ fn u5_just_under_default_hold_time_kept() {
 }
 
 #[test]
-fn declared_hold_time_replaces_default() {
+fn av_leases_bounded_declared_hold_time_replaces_default() {
     let three_h = || {
         let (mut h, d) = held_with("h", DeviceType::IosSim);
         h.request.for_s = Some(3 * 3600);

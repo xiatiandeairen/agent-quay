@@ -45,7 +45,7 @@ fn kill_runner_only_command_continues_then_interrupted() {
 }
 
 #[test]
-fn kill_runner_and_command_then_interrupted_and_reclaimed() {
+fn av_leases_bounded_kill_runner_and_command_then_interrupted_and_reclaimed() {
     let e = Env::new();
     let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "30"]);
     assert!(until(10, || e.aq(&["status", &r.id()]).status() == "running"));
@@ -75,7 +75,7 @@ fn killing_foreground_does_not_stop_task() {
 }
 
 #[test]
-fn queued_runner_killed_respawned_keeps_position() {
+fn av_at_most_once_queued_runner_killed_respawned_keeps_position() {
     let e = Env::with_config(&DEFAULT_CONFIG.replace("heavy_slots = 2", "heavy_slots = 1"));
     e.seed(&e.work(), &["fake-task", "--secs", "2"], true, 1024);
     e.seed(&e.work(), &["fake-task", "--secs", "1"], true, 1024);
@@ -99,7 +99,7 @@ fn queued_runner_killed_respawned_keeps_position() {
 }
 
 #[test]
-fn crash_before_commit_reruns_once_after_commit_interrupted() {
+fn av_at_most_once_crash_before_commit_reruns_once_after_commit_interrupted() {
     let e = Env::new();
     let count = e.path("count");
     e.env("AQ_TEST_CRASH_AT", "before_commit");
@@ -121,7 +121,7 @@ fn crash_before_commit_reruns_once_after_commit_interrupted() {
 }
 
 #[test]
-fn full_lifecycle_fields_and_terminal_immutable() {
+fn av_at_most_once_full_lifecycle_fields_and_terminal_immutable() {
     let e = Env::new();
     let repo = e.work().join("repo");
     git_repo(&repo);
@@ -182,7 +182,7 @@ fn sleep_not_counted_toward_timeout() {
 }
 
 #[test]
-fn cancel_with_runner_gone_stops_command_itself() {
+fn av_processes_verified_cancel_with_runner_gone_stops_command_itself() {
     let e = Env::new();
     let pids = e.path("pids");
     let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "60", "--count", pids.to_str().unwrap()]);
@@ -200,7 +200,7 @@ fn cancel_with_runner_gone_stops_command_itself() {
 }
 
 #[test]
-fn cancel_with_runner_gone_never_signals_a_reused_group() {
+fn av_processes_verified_cancel_with_runner_gone_never_signals_a_reused_group() {
     let e = Env::new();
     let pids = e.path("pids");
     let r = e.aq(&["run", "--wait", "0", "--", "fake-task", "--secs", "60", "--count", pids.to_str().unwrap()]);

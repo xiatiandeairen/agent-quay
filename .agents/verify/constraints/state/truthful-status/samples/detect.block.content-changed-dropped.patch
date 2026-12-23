@@ -1,4 +1,3 @@
-expect-output: content_changed
 diff --git a/src/app/runner.rs b/src/app/runner.rs
 --- a/src/app/runner.rs
 +++ b/src/app/runner.rs

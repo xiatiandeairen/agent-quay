@@ -122,7 +122,7 @@ proptest! {
 
     /// capacity/never-overcommit：放行那一刻，账面内存、重任务名额、磁盘底线、冷启动、模拟器台数都不超。
     #[test]
-    fn admission_never_overcommits((cap, l0, sys, items) in arb_case()) {
+    fn av_never_overcommit_admission_never_overcommits((cap, l0, sys, items) in arb_case()) {
         let items = queued(&cap, items);
         let r = admit(&items, l0.clone(), &cap, &sys);
         let (mut mem, mut heavy, mut sims) = (l0.mem_acct_mb, l0.heavy, l0.sims);
@@ -163,7 +163,7 @@ proptest! {
 
     /// lease/exclusive：一台真机、一个账号同一时刻只属于一组借用；一组要么整组借到要么一样不借；指定 id 的就借那一台。
     #[test]
-    fn devices_and_accounts_are_exclusive((cap, l0, sys, items) in arb_case()) {
+    fn av_exclusive_devices_and_accounts_are_exclusive((cap, l0, sys, items) in arb_case()) {
         let items = queued(&cap, items);
         let r = admit(&items, l0.clone(), &cap, &sys);
         let mut taken_devs = l0.devices.clone();
@@ -194,7 +194,7 @@ proptest! {
     /// lifecycle/progress：排头的执行等满门槛、aq 里没有非小任务在跑、磁盘没到底线、重任务名额够，
     /// 不论系统内存余量、压力、换出怎样（外部长期占用），这一轮一定放行它。借用不走这条（1A）。
     #[test]
-    fn overdue_head_exec_runs_once_nothing_big_runs(
+    fn av_progress_overdue_head_exec_runs_once_nothing_big_runs(
         (cap, mut l0, mut sys, mut items) in arb_case(),
         heavy in any::<bool>(),
         mem_frac in 1i64..=100,

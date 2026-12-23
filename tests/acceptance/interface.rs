@@ -60,7 +60,7 @@ fn render() -> String {
 
 // 对外接口基线（规则 contract/interface-baseline）
 #[test]
-fn interface_matches_baseline() {
+fn av_interface_baseline_interface_matches_baseline() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/acceptance/interface.txt");
     let now = render();
     if std::env::var_os("AQ_UPDATE_INTERFACE").is_some() {
