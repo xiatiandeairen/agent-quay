@@ -225,7 +225,7 @@ aq only runs what an agent asks it to:
 
 - `aq run`: the given command, in its own process session, once there is room for it.
 - Code fingerprint: read-only `git` commands (`rev-parse`, `diff HEAD`, `ls-files`, `submodule status`) in the working directory, to tell whether the code changed while a command ran.
-- `aq hold`: `xcrun simctl` to create, boot and delete simulators (with `slim_sims`, aq also writes the simulator's launchd disable list under `/private/var/tmp` before the first boot and reads it back); the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
+- `aq hold`: `xcrun simctl` to create, boot and delete simulators (with `slim_sims`, aq also writes the simulator's launchd disable list under `/private/var/tmp` before the first boot, reads it back, and removes it with the simulator); the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
 
 ## Privacy
 

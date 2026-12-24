@@ -102,7 +102,12 @@ pub fn simctl_adapter() -> aq_sys::sim::SimCtl {
     // SAFETY 说明不需要：测试进程内设置子进程要读的环境变量
     std::env::set_var("FAKE_SIM_DIR", &dir);
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/fake-simctl");
-    aq_sys::sim::SimCtl { cmd: vec![script.to_string_lossy().into_owned()], model: "iPhone 17 Pro".into(), slim: None }
+    aq_sys::sim::SimCtl {
+        cmd: vec![script.to_string_lossy().into_owned()],
+        model: "iPhone 17 Pro".into(),
+        slim: false,
+        root: aq_sys::sim::slim::ROOT.into(),
+    }
 }
 
 #[derive(Default)]

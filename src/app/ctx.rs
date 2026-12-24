@@ -139,15 +139,13 @@ impl Ctx {
         let _ = std::fs::remove_file(self.dirs.slim_file(id)); // 多半本来就没有
     }
 
-    /// 记下这组里哪几台是精简的，在变成 held 之前写好：借用方看到 held 时就要知道。
+    /// 记下这台是精简的，在变成 held 之前写好：借用方看到 held 时就要知道。记不下就不能借出这台。
     /// 放在文件里不进账本：账本加一列会让旧账本整个清空，历史实测全丢。
-    pub fn mark_slim(&self, id: &str, udids: &[String]) {
-        if udids.is_empty() {
-            return;
-        }
-        if let Err(e) = std::fs::write(self.dirs.slim_file(id), udids.join("\n")) {
-            self.log_note(id, &format!("cannot record that {} is slim ({e}); the borrower is not told", udids.join(", ")));
-        }
+    /// 一台一行往后加，写坏了也不影响前面几台的记录。
+    pub fn mark_slim(&self, id: &str, udid: &str) -> Result<(), String> {
+        use std::io::Write;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(self.dirs.slim_file(id));
+        file.and_then(|mut f| f.write_all(format!("{udid}\n").as_bytes())).map_err(|e| format!("cannot record that {udid} is slim: {e}"))
     }
 
     pub fn slim_devices(&self, id: &str) -> Vec<String> {

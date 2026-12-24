@@ -121,3 +121,76 @@ fn slim_simulators_are_booked_like_stock_ones() {
     };
     assert_eq!(mem_pct("slim_sims = true\n"), mem_pct(""));
 }
+
+/// 状态目录里放借用记录的目录改成只读：精简这件事记不下来。
+fn holds_writable(e: &Env, yes: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if yes { 0o700 } else { 0o500 };
+    std::fs::set_permissions(e.state().join("holds"), std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn stock_replaces_a_slim_device_that_cannot_be_recorded() {
+    let e = env();
+    e.aq(&["status"]); // 先把状态目录建好
+    holds_writable(&e, false);
+    let r = e.aq(&["hold", "ios-sim@26.2:iPhone 16 Pro"]);
+    holds_writable(&e, true);
+    assert_eq!(r.status(), "held", "{}", r.stdout);
+    let (udid, slim) = dev(&r, 0);
+    assert!(!slim && message(&r).is_empty(), "{}", r.stdout);
+    assert_eq!(off(&e, &udid), 0, "借用方不知道它精简，就不能借精简的");
+    assert_eq!(e.sims().len(), 1, "记不下来的那台已删");
+    let made = std::fs::read_to_string(e.path("sim/created.log")).unwrap();
+    assert_eq!(made.matches("iPhone 16 Pro com.apple.CoreSimulator.SimRuntime.iOS-26-2").count(), 2, "换的那台版本、机型不变：{made}");
+    let log = e.aq_log();
+    assert!(log.contains("cannot record that") && log.contains(&format!("lending a stock one, {udid}")), "{log}");
+}
+
+#[test]
+fn record_of_slim_devices_is_removed_when_the_set_is_rolled_back() {
+    let e = env();
+    e.env("FAKE_SIM_MAX", "1");
+    let r = e.aq(&["hold", "ios-sim", "ios-sim"]);
+    assert_eq!(r.status(), "rejected", "{}", r.stdout);
+    assert!(e.sims().is_empty(), "{:?}", e.sims());
+    let left: Vec<_> = std::fs::read_dir(e.state().join("holds")).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// 这台的关停名单；系统把这个目录留在删掉的设备后面，aq 只收自己写的名单。
+fn list(e: &Env, udid: &str) -> std::path::PathBuf {
+    e.path("simroot").join(format!("com.apple.CoreSimulator.SimDevice.{udid}/disabled.plist"))
+}
+
+#[test]
+fn list_goes_with_the_device_and_nothing_else_does() {
+    let e = env();
+    let r = e.aq(&["hold", "ios-sim", "ios-sim", "ios-sim+stock"]);
+    assert_eq!(r.status(), "held", "{}", r.stdout);
+    let [a, b, stock] = [0, 1, 2].map(|i| list(&e, &dev(&r, i).0));
+    let ours = std::fs::read(&a).unwrap();
+    let log = a.with_file_name("launchd.log");
+    std::fs::write(&log, "x").unwrap();
+    std::fs::write(&b, "changed by somebody else").unwrap();
+    std::fs::create_dir_all(stock.parent().unwrap()).unwrap();
+    std::fs::write(&stock, "written by the system").unwrap();
+    let other = list(&e, "00000000-0000-0000-0000-000000000000"); // 不是 aq 的设备
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::write(&other, &ours).unwrap();
+    e.write_config(DEFAULT_CONFIG); // 借出后关掉开关，名单照样收
+    assert_eq!(e.aq(&["release", &r.id()]).status(), "released");
+    assert!(until(15, || !a.exists()), "aq 写的名单跟着设备走");
+    assert!(until(15, || e.sims().is_empty()), "{:?}", e.sims());
+    assert!(log.exists() && b.exists() && stock.exists() && other.exists(), "目录、被改过的、系统写的、别的设备的都不动");
+}
+
+#[test]
+fn list_of_a_device_that_was_replaced_is_removed() {
+    let e = env();
+    std::fs::write(e.path("sim/ignore_slim"), "").unwrap();
+    assert_eq!(e.aq(&["hold", "ios-sim"]).status(), "held");
+    let left: Vec<_> =
+        std::fs::read_dir(e.path("simroot")).unwrap().flatten().filter(|d| d.path().join("disabled.plist").exists()).collect();
+    assert!(left.is_empty(), "{left:?}");
+}

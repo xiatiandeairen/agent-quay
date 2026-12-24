@@ -2,7 +2,7 @@
 //! 名单文件的位置是 CoreSimulator 的内部实现，Apple 没有文档：启动后必须读回确认，对不上就不算精简。
 
 use std::os::unix::fs::DirBuilderExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 每台模拟器的运行目录 `com.apple.CoreSimulator.SimDevice.<udid>` 所在处。
 pub const ROOT: &str = "/private/var/tmp";
@@ -20,21 +20,37 @@ fn labels() -> impl Iterator<Item = &'static str> {
     LIST.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
 }
 
-/// 写关停名单；只在新建之后、第一次启动之前有用。
-pub fn write(root: &Path, udid: &str) -> Result<(), String> {
-    let dir = root.join(format!("com.apple.CoreSimulator.SimDevice.{udid}"));
+fn dir(root: &Path, udid: &str) -> PathBuf {
+    root.join(format!("com.apple.CoreSimulator.SimDevice.{udid}"))
+}
+
+fn text() -> String {
     let entries: String = labels().map(|l| format!("\t<key>{l}</key>\n\t<true/>\n")).collect();
-    let text = format!(
+    format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
          <plist version=\"1.0\">\n<dict>\n{entries}</dict>\n</plist>\n"
-    );
+    )
+}
+
+/// 写关停名单；只在新建之后、第一次启动之前有用。
+pub fn write(root: &Path, udid: &str) -> Result<(), String> {
+    let dir = dir(root, udid);
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700) // 与 CoreSimulator 自己建的一致
         .create(&dir)
-        .and_then(|()| std::fs::write(dir.join("disabled.plist"), text))
+        .and_then(|()| std::fs::write(dir.join("disabled.plist"), text()))
         .map_err(|e| format!("cannot write the list of services to switch off in {}: {e}", dir.display()))
+}
+
+/// 设备删掉后收走 aq 写的那份名单：simctl delete 会留下整个目录。
+/// 内容和 aq 写的一字不差才删：完整的模拟器也有同名文件，是系统写的；目录和别的文件归 CoreSimulator，不动。
+pub fn remove(root: &Path, udid: &str) {
+    let list = dir(root, udid).join("disabled.plist");
+    if std::fs::read(&list).is_ok_and(|b| b == text().as_bytes()) {
+        let _ = std::fs::remove_file(list); // 删不掉只是多一个几 KB 的文件，不影响归还
+    }
 }
 
 /// 核对 `launchctl print-disabled system` 的输出：名单上的全部关着才算数，少一个就不知道这台是什么状态。

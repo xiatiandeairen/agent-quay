@@ -8,7 +8,7 @@ use aq_core::admit::{unschedulable, Demand};
 use aq_core::devices::{judge, real_types, Verdict};
 use aq_core::devspec::{parse_device, DeviceSpec};
 use aq_core::model::{DeviceType, HoldRequest, HoldStatus, ProcId, Reason};
-use aq_core::ports::{RealDevices, SpecError};
+use aq_core::ports::{Created, RealDevices, Simulator, SpecError};
 use aq_store::{HoldRow, NewHold, Store};
 use aq_sys::lock::inheritable;
 use serde_json::Value;
@@ -225,26 +225,34 @@ fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picke
 /// 已建好的虚拟设备：(序号, 类型, 设备 id)。
 type Made = Vec<(i64, DeviceType, String)>;
 
-/// 建好整组虚拟设备，并记下哪几台是精简的。
+/// 建一台。精简的先记下来才能借出，借用方靠这条记录知道它精简；记不下就删掉，换一台完整的。
+fn create_one(ctx: &Ctx, h: &HoldRow, name: &str, spec: DeviceSpec, backend: &dyn Simulator) -> Result<Created, String> {
+    let dev = backend.create(name, &spec)?;
+    if !dev.slim {
+        return Ok(dev);
+    }
+    let Err(why) = ctx.mark_slim(&h.id, &dev.id) else { return Ok(dev) };
+    let _ = backend.delete(&dev.id); // 删失败由定期对账兜底
+    let stock = backend.create(name, &DeviceSpec { stock: true, ..spec })?;
+    Ok(Created { fell_back: Some(why), ..stock })
+}
+
+/// 建好整组虚拟设备。
 fn create_sims(ctx: &Ctx, h: &HoldRow, devs: &[(DeviceType, Option<String>)]) -> Result<Made, (Made, String)> {
-    let (mut made, mut slim) = (vec![], vec![]);
+    let mut made = vec![];
     for (i, (t, _)) in devs.iter().enumerate() {
         let seq = i as i64 + 1;
         let Some(backend) = ctx.virtual_backend(*t) else { continue };
-        match backend.create(&ctx.device_name(&h.id, seq), &h.request.spec(i)) {
+        match create_one(ctx, h, &ctx.device_name(&h.id, seq), h.request.spec(i), backend.as_ref()) {
             Ok(dev) => {
                 if let Some(why) = dev.fell_back {
                     ctx.log_note(&h.id, &format!("slim simulator not made ({why}); lending a stock one, {}", dev.id));
-                }
-                if dev.slim {
-                    slim.push(dev.id.clone());
                 }
                 made.push((seq, *t, dev.id));
             }
             Err(e) => return Err((made, e)),
         }
     }
-    ctx.mark_slim(&h.id, &slim);
     Ok(made)
 }
 
@@ -268,6 +276,7 @@ pub fn runner(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<
         Ok(m) => m,
         Err((made, e)) => {
             discard(ctx, &made);
+            ctx.clear_hold_files(id);
             if store.tx(|c| aq_store::reject_hold(c, id, ctx.now()))? {
                 ctx.log_transition(id, "waiting", "rejected", &format!("device_error: {e}"));
             }

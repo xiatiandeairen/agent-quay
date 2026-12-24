@@ -1,5 +1,5 @@
 #!/bin/bash
-# 验收用假 simctl。状态目录 $FAKE_SIM_DIR：devices/<udid> 内容为名字；fail_create、fail_boot 存在时注入失败；calls.log 记录每次调用。
+# 验收用假 simctl。状态目录 $FAKE_SIM_DIR：devices/<udid> 内容为名字；fail_create、fail_boot 存在时注入失败；calls.log 记录每次调用；$FAKE_SIM_MAX 是最多能建几台。
 # 关停名单：启动那一刻读 $AQ_SIM_ROOT 下这台的 disabled.plist（启动后再写不算），print-disabled 照着报；
 # ignore_slim 存在时像不认这个文件的系统一样一个都不关，partial_slim 存在时少关一个，fail_slim_boot 存在时带名单的启动失败。
 D="${FAKE_SIM_DIR:?FAKE_SIM_DIR 未设置}"
@@ -29,6 +29,7 @@ case "$1" in
     fi ;;
   create)
     [ -e "$D/fail_create" ] && { echo "fake: create failed" >&2; exit 1; }
+    [ -n "$FAKE_SIM_MAX" ] && [ "$(ls "$D/devices" | wc -l)" -ge "$FAKE_SIM_MAX" ] && { echo "fake: no more devices" >&2; exit 1; }
     [ -n "$FAKE_SIM_CREATE_SECS" ] && sleep "$FAKE_SIM_CREATE_SECS"
     u=$(uuidgen); echo "$2" > "$D/devices/$u"; echo "$2 $3 $4" >> "$D/created.log"; echo "$u" ;;
   boot|bootstatus)

@@ -225,7 +225,7 @@ aq 只运行 agent 让它运行的东西：
 
 - `aq run`：轮到时在独立的进程会话里运行给定的命令。
 - 代码指纹：在执行目录运行只读的 `git` 命令（`rev-parse`、`diff HEAD`、`ls-files`、`submodule status`），用来判断命令运行期间代码有没有变。
-- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器（开着 `slim_sims` 时，第一次启动前还在 `/private/var/tmp` 下写这台模拟器的 launchd 关停名单，启动后读回核对）；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
+- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器（开着 `slim_sims` 时，第一次启动前还在 `/private/var/tmp` 下写这台模拟器的 launchd 关停名单，启动后读回核对，删模拟器时一并删掉）；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
 
 ## 隐私
 

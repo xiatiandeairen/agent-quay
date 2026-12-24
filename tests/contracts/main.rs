@@ -105,7 +105,12 @@ contract!(git, super::git_contract, real = super::fakes::RealGitWorld::new(), fa
 #[test]
 #[ignore]
 fn simulator_real_xcrun() {
-    sim_contract(&aq_sys::sim::SimCtl { cmd: vec!["xcrun".into(), "simctl".into()], model: "iPhone 17 Pro".into(), slim: None });
+    sim_contract(&aq_sys::sim::SimCtl {
+        cmd: vec!["xcrun".into(), "simctl".into()],
+        model: "iPhone 17 Pro".into(),
+        slim: false,
+        root: aq_sys::sim::slim::ROOT.into(),
+    });
 }
 
 /// avdmanager list device：假脚本和真工具的输出按同一种格式解析，都能认出名字带空格的机型和手表专用机型。
