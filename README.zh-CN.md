@@ -190,6 +190,7 @@ disk_floor = "50G"       # 磁盘至少保留这么多
 nice = 10                # aq 启动的进程的 CPU 优先级（0～20，0 不降）
 trial_runs = false       # 试验：内存不够时，分不出大小的命令一次放一条先跑起来，按实际用量记账
 slim_sims = false        # 试验：借出的 iOS 模拟器关掉约 100 个后台服务（目前两次并排实测，内存占用都约是完整的一半）。提醒事项、小组件、实时活动、Spotlight 索引、HealthKit、WatchConnectivity 在上面用不了；要完整的写 `aq hold ios-sim+stock`
+# 换回旧版 aq 之前，先删掉 slim_sims 这一行，写的是 false 也要删：旧版不认识的配置项一律拒绝，所有 aq 命令都会报错
 
 [ios-sim]
 model = "iPhone 17 Pro"   # 默认机型；单次借用可以用 ios-sim:<机型> 换别的

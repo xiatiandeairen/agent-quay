@@ -190,6 +190,7 @@ disk_floor = "50G"       # keep at least this much disk free
 nice = 10                # CPU priority of everything aq starts (0-20, 0 = off)
 trial_runs = false       # experimental: when memory is short, start commands of unknown size one at a time and book what they really use
 slim_sims = false        # experimental: lend iOS simulators with about 100 background services off (about half the memory of a full one in the two side-by-side samples so far). Reminders, widgets, Live Activities, Spotlight indexing, HealthKit and WatchConnectivity do not work on them; `aq hold ios-sim+stock` still gives a full one
+# Before going back to an older aq, delete the slim_sims line, even if it says false: older versions refuse keys they do not know, and then every aq command fails
 
 [ios-sim]
 model = "iPhone 17 Pro"   # default model; a hold can ask for another with ios-sim:<model>
