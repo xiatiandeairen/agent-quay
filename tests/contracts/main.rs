@@ -66,7 +66,7 @@ pub fn locks_contract<L: Locks>(l: &L) {
 }
 
 pub fn sim_contract(s: &dyn Simulator) {
-    let udid = s.create("aq-hd_contract-1", &Default::default()).unwrap();
+    let udid = s.create("aq-hd_contract-1", &Default::default()).unwrap().id;
     assert!(s.list_aq().unwrap().contains(&("aq-hd_contract-1".to_string(), udid.clone())));
     s.delete(&udid).unwrap();
     assert!(!s.list_aq().unwrap().iter().any(|(_, u)| *u == udid));
@@ -105,7 +105,7 @@ contract!(git, super::git_contract, real = super::fakes::RealGitWorld::new(), fa
 #[test]
 #[ignore]
 fn simulator_real_xcrun() {
-    sim_contract(&aq_sys::sim::SimCtl { cmd: vec!["xcrun".into(), "simctl".into()], model: "iPhone 17 Pro".into() });
+    sim_contract(&aq_sys::sim::SimCtl { cmd: vec!["xcrun".into(), "simctl".into()], model: "iPhone 17 Pro".into(), slim: None });
 }
 
 /// avdmanager list device：假脚本和真工具的输出按同一种格式解析，都能认出名字带空格的机型和手表专用机型。

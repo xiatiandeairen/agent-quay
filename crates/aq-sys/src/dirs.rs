@@ -76,6 +76,10 @@ impl Dirs {
     pub fn trial_file(&self, exec_id: &str) -> PathBuf {
         self.trials.join(exec_id)
     }
+    /// 这组借用里精简的模拟器，一行一个 udid；没有就没有这个文件。
+    pub fn slim_file(&self, hold_id: &str) -> PathBuf {
+        self.holds.join(format!("{hold_id}.slim"))
+    }
     pub fn used_file(&self, hold_id: &str) -> PathBuf {
         self.holds.join(format!("{hold_id}.used"))
     }

@@ -137,7 +137,7 @@ aq status --top                     # live dashboard, like htop (Ctrl-C to quit)
 aq status --top --json              # the same dashboard once, as one JSON object, for other programs
 ```
 
-Device types for `hold`: `ios-sim`, `android-emu`, `ios-device`, `android-device`, `browser`, `desktop`. Repeat a type to borrow several; the whole set is lent at once or queued as one. Simulators can pin a system version and model: `ios-sim@26.2`, `"ios-sim@26.2:iPhone 16 Pro"`, `android-emu@35:pixel_7`. If this Mac cannot make that combination (runtime or system image not installed, model not supported), the hold is rejected at once with what is installed and how to install the missing one; aq never installs anything itself.
+Device types for `hold`: `ios-sim`, `android-emu`, `ios-device`, `android-device`, `browser`, `desktop`. Repeat a type to borrow several; the whole set is lent at once or queued as one. Simulators can pin a system version and model: `ios-sim@26.2`, `"ios-sim@26.2:iPhone 16 Pro"`, `android-emu@35:pixel_7`. With `slim_sims = true`, iOS simulators come with about 100 background services switched off (marked `slim: true`); `ios-sim+stock` asks for a full one. If this Mac cannot make that combination (runtime or system image not installed, model not supported), the hold is rejected at once with what is installed and how to install the missing one; aq never installs anything itself.
 
 ### Output
 
@@ -189,6 +189,7 @@ sim_slots = 4            # iOS simulators + Android emulators at once; default o
 disk_floor = "50G"       # keep at least this much disk free
 nice = 10                # CPU priority of everything aq starts (0-20, 0 = off)
 trial_runs = false       # experimental: when memory is short, start commands of unknown size one at a time and book what they really use
+slim_sims = false        # experimental: lend iOS simulators with about 100 background services off (about half the memory of a full one in the two side-by-side samples so far). Reminders, widgets, Live Activities, Spotlight indexing, HealthKit and WatchConnectivity do not work on them; `aq hold ios-sim+stock` still gives a full one
 
 [ios-sim]
 model = "iPhone 17 Pro"   # default model; a hold can ask for another with ios-sim:<model>
@@ -224,7 +225,7 @@ aq only runs what an agent asks it to:
 
 - `aq run`: the given command, in its own process session, once there is room for it.
 - Code fingerprint: read-only `git` commands (`rev-parse`, `diff HEAD`, `ls-files`, `submodule status`) in the working directory, to tell whether the code changed while a command ran.
-- `aq hold`: `xcrun simctl` to create, boot and delete simulators; the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
+- `aq hold`: `xcrun simctl` to create, boot and delete simulators (with `slim_sims`, aq also writes the simulator's launchd disable list under `/private/var/tmp` before the first boot and reads it back); the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
 
 ## Privacy
 

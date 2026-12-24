@@ -137,7 +137,7 @@ aq status --top                     # 实时仪表盘，类似 htop（Ctrl-C 退
 aq status --top --json              # 同一份内容打印一次，一个 JSON 对象，给别的程序读
 ```
 
-`hold` 的设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`。要几台就把类型写几次；整组一次借到，或整组排队。模拟器可以指定系统版本和机型：`ios-sim@26.2`、`"ios-sim@26.2:iPhone 16 Pro"`、`android-emu@35:pixel_7`。本机组合不出来（没装这个运行时或系统镜像、版本不支持该机型）时立即拒绝，并说明本机装了什么、缺的怎么装；aq 自己不安装任何东西。
+`hold` 的设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`。要几台就把类型写几次；整组一次借到，或整组排队。模拟器可以指定系统版本和机型：`ios-sim@26.2`、`"ios-sim@26.2:iPhone 16 Pro"`、`android-emu@35:pixel_7`。配置 `slim_sims = true` 时，iOS 模拟器关掉约 100 个后台服务再借出（标着 `slim: true`），`ios-sim+stock` 要完整的。本机组合不出来（没装这个运行时或系统镜像、版本不支持该机型）时立即拒绝，并说明本机装了什么、缺的怎么装；aq 自己不安装任何东西。
 
 ### 输出
 
@@ -189,6 +189,7 @@ sim_slots = 4            # iOS 模拟器加 Android 实例最多几台；不写�
 disk_floor = "50G"       # 磁盘至少保留这么多
 nice = 10                # aq 启动的进程的 CPU 优先级（0～20，0 不降）
 trial_runs = false       # 试验：内存不够时，分不出大小的命令一次放一条先跑起来，按实际用量记账
+slim_sims = false        # 试验：借出的 iOS 模拟器关掉约 100 个后台服务（目前两次并排实测，内存占用都约是完整的一半）。提醒事项、小组件、实时活动、Spotlight 索引、HealthKit、WatchConnectivity 在上面用不了；要完整的写 `aq hold ios-sim+stock`
 
 [ios-sim]
 model = "iPhone 17 Pro"   # 默认机型；单次借用可以用 ios-sim:<机型> 换别的
@@ -224,7 +225,7 @@ aq 只运行 agent 让它运行的东西：
 
 - `aq run`：轮到时在独立的进程会话里运行给定的命令。
 - 代码指纹：在执行目录运行只读的 `git` 命令（`rev-parse`、`diff HEAD`、`ls-files`、`submodule status`），用来判断命令运行期间代码有没有变。
-- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
+- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器（开着 `slim_sims` 时，第一次启动前还在 `/private/var/tmp` 下写这台模拟器的 launchd 关停名单，启动后读回核对）；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
 
 ## 隐私
 

@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use aq_core::devspec::DeviceSpec;
-use aq_core::ports::{Simulator, SpecError};
+use aq_core::ports::{Created, Simulator, SpecError};
 
 use crate::avd::{self, Plan};
 use crate::cmd::{ok_text, run, Call};
@@ -192,7 +192,7 @@ impl Simulator for Emulator {
         self.plan(spec).map(|_| ())
     }
 
-    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<String, String> {
+    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<Created, String> {
         let plan = self.plan(spec).map_err(|e| match e {
             SpecError::Unfit(m) | SpecError::Tool(m) => m,
         })?;
@@ -214,7 +214,7 @@ impl Simulator for Emulator {
             let _ = avd::remove(&self.avd_home(), name); // 删不掉由对账兜底
             return Err(e);
         }
-        Ok(serial)
+        Ok(serial.into())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {

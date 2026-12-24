@@ -19,6 +19,7 @@ mod realworld;
 mod reclass;
 mod run;
 mod seed;
+mod slim;
 mod spec;
 mod status;
 mod support;

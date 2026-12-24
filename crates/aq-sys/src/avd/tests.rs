@@ -40,7 +40,7 @@ fn def() -> AvdConf {
 }
 
 fn spec(v: Option<&str>, m: Option<&str>) -> DeviceSpec {
-    DeviceSpec { version: v.map(String::from), model: m.map(String::from), id: None }
+    DeviceSpec { version: v.map(String::from), model: m.map(String::from), ..DeviceSpec::default() }
 }
 
 fn run(v: Option<&str>, m: Option<&str>) -> Result<Plan, String> {

@@ -59,7 +59,9 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
     }
     for h in aq_store::active_holds(store.conn())? {
         let devs = view::hold_devices(store.conn(), &h.id)?;
-        out.push(view::hold_json(&h, &devs, ctx.expires_in_s(&h)));
+        let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
+        view::annotate_slim(&mut v, &ctx.slim_devices(&h.id), false); // 列全机时只标出来，说明在单独查时给
+        out.push(v);
     }
     for v in out.iter_mut().skip(1) {
         view::annotate_waiting(v, &waiting, &note);
@@ -74,6 +76,7 @@ fn one(ctx: &Ctx, store: &Store, id: &str, soonest: Option<i64>) -> AppResult<(V
     if let Some(h) = aq_store::get_hold(store.conn(), id)? {
         let devs = view::hold_devices(store.conn(), id)?;
         let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
+        view::annotate_slim(&mut v, &ctx.slim_devices(id), true);
         if h.status == HoldStatus::Held {
             let gone = missing_devices(ctx, store, id)?;
             if !gone.is_empty() {

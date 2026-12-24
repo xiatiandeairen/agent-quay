@@ -34,11 +34,13 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 
 1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。要先编译的，编译拿到终态后再借，借期不被排队耗掉。
    - 要特定系统版本或机型时，在设备类型后写 `@版本:机型`，如 `ios-sim@26.2`（写法见 `aq hold --help`）。
+   - 要用提醒事项、小组件、实时活动、Spotlight、HealthKit、WatchConnectivity、Siri 这类系统服务时，写 `ios-sim+stock`（可接 `@版本:机型`）：默认借到的可能是关了一批后台服务的精简模拟器。
    - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
    - `waiting`：`aq status <借用id> --wait <秒>` 等到 `held`。
    - 真机（`ios-device`、`android-device`）只借用户在 `~/.config/aq/config.toml` 的 `[ios-device]`、`[android-device]` 段 `ids` 里登记过、此刻连得上的（有线或同网无线都算）。没登记的手机可能是用户自用的，aq 不会借出；这个文件只由用户改，你不要改。
    - 要借某一台真机时写 `ios-device:<id>`、`android-device:<id>`（id 是 `ids` 里登记的），不写按配置顺序挑空闲的。那台被别人借着时 `waiting`，`waiting_for` 带 `device:<id>`；没登记的 `rejected unschedulable`，连不上的 `rejected device_unavailable`。
 2. 只操作返回的 `devices[].id` 和 `accounts`：
+   - 设备带 `slim: true` 就是精简模拟器，哪些用不了看 `message`（全机列表里不带，用 `aq status <借用id>` 看）。测试在这些功能上失败时先换 `ios-sim+stock` 重跑，再判断是不是代码问题。
    - xcodebuild 用 `-destination id=<id>`；simctl 用 `<id>`；adb 用 `-s <id>`。
    - browser：`agent-browser --session <id> ...`，aq 已经把这个会话的 Chrome 开好；desktop：`agent-desktop --session <id> ...`，保持默认无窗口模式。
    - 模拟器只用这里返回的：要别的版本、机型或再多一台，都用 `aq hold` 借，用完 release；本机原有、不是 aq 建的模拟器不归你用。浏览器会话由 aq 打开和关闭。

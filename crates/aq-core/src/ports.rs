@@ -59,13 +59,29 @@ pub enum SpecError {
     Tool(String),
 }
 
+/// 建好的虚拟设备。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Created {
+    pub id: String,
+    /// 关掉了一批后台服务的精简模拟器，部分系统功能用不了，要告诉借用方。
+    pub slim: bool,
+    /// 本该精简、没做成而给了完整设备的原因，写进 aq.log。
+    pub fell_back: Option<String>,
+}
+
+impl From<String> for Created {
+    fn from(id: String) -> Created {
+        Created { id, slim: false, fell_back: None }
+    }
+}
+
 /// 模拟器：按名字和版本、机型新建并启动、关机删除、列出 aq- 开头的（含别的账本的，归属由 devname 判）。
 pub trait Simulator {
     /// 提交时核对这台能不能建：只查不建。默认都能建（浏览器、桌面会话没有版本和机型）。
     fn check(&self, _spec: &DeviceSpec) -> Result<(), SpecError> {
         Ok(())
     }
-    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<String, String>;
+    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<Created, String>;
     fn delete(&self, udid: &str) -> Result<(), String>;
     fn list_aq(&self) -> Result<Vec<(String, String)>, String>;
 }

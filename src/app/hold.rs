@@ -155,7 +155,9 @@ pub fn wait_hold(ctx: &Ctx, store: &Store, id: &str, deadline: Instant) -> AppRe
                 touch_if_missing(ctx, id);
             }
             let devs = view::hold_devices(store.conn(), id)?;
-            return Ok((view::hold_json(&h, &devs, ctx.expires_in_s(&h)), h.status.exit_code()));
+            let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
+            view::annotate_slim(&mut v, &ctx.slim_devices(id), true);
+            return Ok((v, h.status.exit_code()));
         }
         ctx.pace(round, Some(deadline));
         round += 1;
@@ -223,16 +225,26 @@ fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picke
 /// 已建好的虚拟设备：(序号, 类型, 设备 id)。
 type Made = Vec<(i64, DeviceType, String)>;
 
+/// 建好整组虚拟设备，并记下哪几台是精简的。
 fn create_sims(ctx: &Ctx, h: &HoldRow, devs: &[(DeviceType, Option<String>)]) -> Result<Made, (Made, String)> {
-    let mut made = vec![];
+    let (mut made, mut slim) = (vec![], vec![]);
     for (i, (t, _)) in devs.iter().enumerate() {
         let seq = i as i64 + 1;
         let Some(backend) = ctx.virtual_backend(*t) else { continue };
         match backend.create(&ctx.device_name(&h.id, seq), &h.request.spec(i)) {
-            Ok(dev) => made.push((seq, *t, dev)),
+            Ok(dev) => {
+                if let Some(why) = dev.fell_back {
+                    ctx.log_note(&h.id, &format!("slim simulator not made ({why}); lending a stock one, {}", dev.id));
+                }
+                if dev.slim {
+                    slim.push(dev.id.clone());
+                }
+                made.push((seq, *t, dev.id));
+            }
             Err(e) => return Err((made, e)),
         }
     }
+    ctx.mark_slim(&h.id, &slim);
     Ok(made)
 }
 
@@ -277,6 +289,7 @@ pub fn runner(ctx: &Ctx, store: &mut Store, id: &str, _lock: File) -> AppResult<
         ctx.log_transition(id, "waiting", "held", "devices ready");
     } else {
         discard(ctx, &made); // 创建期间被撤销：删掉刚建好的
+        ctx.clear_hold_files(id);
     }
     let _ = std::fs::remove_file(ctx.dirs.lock_file(id)); // held 之后不再探测这把锁
     Ok(())
