@@ -7,10 +7,10 @@ diff --git a/tests/acceptance/interface.txt b/tests/acceptance/interface.txt
    hold     Borrow a set of devices and accounts: aq hold <device>[@<version>][:<model>]... [--account <name>]...
 -  release  Return a whole hold
 +  release  Return a whole hold and its devices
+   first    Move something that waits to the front of the queue, or back with --undo. Only when the user asks for it: everyone else's work waits longer. What is running goes on; the last one moved is the very first
    help     Print this message or the help of the given subcommand(s)
  
- Options:
-@@ -86,7 +86,7 @@
+@@ -87,7 +87,7 @@
  
  ## aq release --help
  

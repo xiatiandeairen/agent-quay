@@ -22,6 +22,7 @@ pub fn snapshot(c: &Connection, now_ms: i64) -> Result<Snapshot> {
             timeout_s: e.timeout_s,
             est_s: e.est_s,
             argv: e.argv,
+            first_at: e.first_at,
         })
         .collect();
     let holds = active_holds(c)?
@@ -33,6 +34,7 @@ pub fn snapshot(c: &Connection, now_ms: i64) -> Result<Snapshot> {
             acquired_at: h.acquired_at,
             request: h.request,
             owner: h.owner,
+            first_at: h.first_at,
         })
         .collect();
     Ok(Snapshot { now_ms, execs, holds, devices: devices(c)?, accounts: accounts(c)?, submitting: vec![] })

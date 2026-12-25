@@ -1,4 +1,4 @@
-//! 命令行定义。5 个子命令 + 内部用的隐藏子命令。
+//! 命令行定义。6 个子命令 + 内部用的隐藏子命令。
 
 use clap::{Parser, Subcommand};
 
@@ -79,6 +79,16 @@ pub enum Cmd {
     /// Return a whole hold
     Release {
         id: String,
+        #[arg(long)]
+        human: bool,
+    },
+    /// Move something that waits to the front of the queue, or back with --undo. Only when the user asks for it:
+    /// everyone else's work waits longer. What is running goes on; the last one moved is the very first
+    First {
+        id: String,
+        /// Back to its place by arrival
+        #[arg(long)]
+        undo: bool,
         #[arg(long)]
         human: bool,
     },

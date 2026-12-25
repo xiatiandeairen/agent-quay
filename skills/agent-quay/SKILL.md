@@ -44,14 +44,21 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
    - 模拟器只用这里返回的：要别的版本、机型或再多一台，都用 `aq hold` 借，用完 release；本机原有、不是 aq 建的模拟器不归你用。浏览器会话由 aq 打开和关闭。
 3. 归还：验证结束、转去做别的（改代码、写报告、提交），或要停下等用户（提问、交付、被挡住）时，先 `aq release <借用id>`；之后还要用就重新借。子 agent 借的由它在返回前自己还。完成判据：回合结束前，自己借的每个借用都看到了 `released`。没还的设备 aq 也会收回（`reclaimed`），那只是兜底，不能代替 release。
 
+## 插队
+
+`aq first <id>` 把排队的任务或借用排到最前，`aq first <id> --undo` 撤回。**只有用户明确说了哪件先跑才用**，自己等得久、觉得急都不算：每插一次，别的 agent 就多等一次。
+
+- 只改先后：不打断正在跑的，它要的东西没空出来照样等。连着插几个，最后插的在最前。
+- 已经开始跑的、结束的会被拒绝（退出码 3），`message` 写着现在的状态。
+
 ## 找回和查看
 
 - 上下文丢了：`aq status` 列出全机活动的执行和未归还的借用，第一行是忙闲概况。
 - 要看在等什么、被谁挡住：加 `--human`。
 - 写程序（看板、脚本）读全机情况：`aq status --top --json`，打印一个 JSON 对象就退出；你自己查任务用上面两条，它更长。
-  - 顶层：`running`、`queued`、`held`、`cpu_pct`、`mem_pct`、`disk_pct`、`heavy_used`、`heavy_slots`。
-  - `tasks[]`：`id`、`status`、`secs`（在跑或排队了多久）、`what`（完整命令）、`wait`（在等什么，英文词，没有时为空列表）。
-  - `holds[]`：`id`、`status`、`secs`、`what`、`owner_pid`（认不出借用者时为 null）、`devices`（`type`、`id`，还没分到或还没建好时 `id` 为 null）、`accounts`。
+  - 顶层：`running`、`queued`、`held`、`cpu_pct`、`mem_pct`、`disk_pct`、`heavy_used`、`heavy_slots`、`mem_pressure`（系统报的内存压力：`normal`、`warn`、`critical`）、`swapping`（正在往磁盘换出）。
+  - `tasks[]`：`id`、`status`、`secs`（在跑或排队了多久）、`what`（完整命令）、`wait`（在等什么，英文词，没有时为空列表）、`place`（排第几，从 1 起，任务和借用排在同一个队里；不在排队时为 null）、`first`（用户排到最前的）、`heavy`（是不是重任务，还没估出来时为 null）。
+  - `holds[]`：`id`、`status`、`secs`、`what`、`owner_pid`（认不出借用者时为 null）、`devices`（`type`、`id`，还没分到或还没建好时 `id` 为 null）、`accounts`、`wait`、`place`、`first`。
 
 ## 输出和退出码
 

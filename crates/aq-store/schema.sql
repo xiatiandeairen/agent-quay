@@ -21,6 +21,7 @@ CREATE TABLE executions (
   cpu_avg_cores REAL,
   est_s INTEGER,
   family TEXT,
+  first_at INTEGER, -- 用户点名排到最前的时刻，后点的更靠前；NULL 按提交先后排
   CHECK (status <> 'running' OR (started_at IS NOT NULL AND pgid IS NOT NULL AND pgid_started_at IS NOT NULL AND heavy IS NOT NULL)),
   CHECK (status IN ('queued','running') OR finished_at IS NOT NULL),
   CHECK ((exit_code IS NOT NULL) = (status IN ('ok','failed'))),
@@ -35,6 +36,7 @@ CREATE TABLE holds (
   owner_pid INTEGER NOT NULL,
   owner_started_at INTEGER NOT NULL,
   requested_at INTEGER NOT NULL,
+  first_at INTEGER, -- 同 executions.first_at
   acquired_at INTEGER,
   ended_at INTEGER,
   CHECK (status <> 'held' OR acquired_at IS NOT NULL),

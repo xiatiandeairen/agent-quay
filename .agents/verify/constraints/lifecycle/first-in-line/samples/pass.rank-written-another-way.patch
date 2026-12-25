@@ -1,0 +1,14 @@
+diff --git a/crates/aq-core/src/order.rs b/crates/aq-core/src/order.rs
+--- a/crates/aq-core/src/order.rs
++++ b/crates/aq-core/src/order.rs
+@@ -15,8 +15,8 @@
+ 
+ impl Waiter {
+     /// 小的在前。
+-    pub fn rank(&self) -> (bool, Reverse<Option<i64>>, i64, &str) {
+-        (self.first_at.is_none(), Reverse(self.first_at), self.at, &self.id)
++    pub fn rank(&self) -> (Reverse<Option<i64>>, i64, &str) {
++        (Reverse(self.first_at), self.at, &self.id)
+     }
+ }
+ 

@@ -96,6 +96,7 @@ fn user_cmd(cmd: Cmd) -> i32 {
         Cmd::Hold { devices, accounts, hold_for, wait, human } => {
             (one(app::hold::hold(&ctx, s, &app::hold::HoldArgs { devices, accounts, hold_for, wait_s: wait })), human)
         }
+        Cmd::First { id, undo, human } => (one(app::first::first(&ctx, s, &id, undo)), human),
         Cmd::Release { id, human } => (one(app::release::release(&ctx, s, &id)), human),
         _ => return exit::USAGE,
     };

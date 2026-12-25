@@ -28,10 +28,12 @@ pub struct ExecRow {
     pub exit_code: Option<i64>,
     pub peak_mem_mb: Option<i64>,
     pub cpu_avg_cores: Option<f64>,
+    /// 用户点名排到最前的时刻；没点过为空。
+    pub first_at: Option<i64>,
 }
 
 const COLS: &str = "id, status, cwd, argv, profile_key, fingerprint, content_changed, heavy, mem_mb, \
-timeout_s, submitted_at, started_at, finished_at, pgid, pgid_started_at, cancel_requested, exit_code, peak_mem_mb, cpu_avg_cores, est_s";
+timeout_s, submitted_at, started_at, finished_at, pgid, pgid_started_at, cancel_requested, exit_code, peak_mem_mb, cpu_avg_cores, est_s, first_at";
 
 fn bad(what: &str, v: &str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, format!("{what}: {v}").into())
@@ -65,6 +67,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<ExecRow> {
         peak_mem_mb: r.get(17)?,
         cpu_avg_cores: r.get(18)?,
         est_s: r.get(19)?,
+        first_at: r.get(20)?,
     })
 }
 
@@ -116,6 +119,12 @@ pub fn set_estimate(c: &Connection, id: &str, r: &Resources, est_s: Option<i64>,
         params![id, r.heavy as i64, r.mem_mb, timeout_s, est_s],
     )?;
     changed(n, id, "set_estimate")
+}
+
+/// 排到最前（写时刻）或撤回（写空）：只动还在排队的，不碰提交时间。
+pub fn set_exec_first(c: &Connection, id: &str, at: Option<i64>) -> Result<bool> {
+    let n = c.execute("UPDATE executions SET first_at = ?2 WHERE id = ?1 AND status = 'queued'", params![id, at])?;
+    changed(n, id, "set_exec_first")
 }
 
 /// 放行：同一事务内改为 running 并写入 started_at、pgid、pgid_started_at。

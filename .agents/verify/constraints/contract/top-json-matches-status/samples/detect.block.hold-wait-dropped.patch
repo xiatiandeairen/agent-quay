@@ -1,0 +1,12 @@
+diff --git a/src/app/top.rs b/src/app/top.rs
+--- a/src/app/top.rs
++++ b/src/app/top.rs
+@@ -230,7 +230,7 @@
+         full.splice(0..0, h.request.devices.iter().map(ToString::to_string));
+     }
+     let row = Row { id: h.id.clone(), status: h.status.as_str().into(), secs: (now - since) / 1000, what: what.join(", "), note };
+-    let wait = if h.status == HoldStatus::Waiting { words(waiting, &h.id) } else { vec![] };
++    let wait = vec![];
+     Ok(Hold { row, what: full.join(", "), owner_pid, devices: devs, accounts: h.request.accounts.clone(), wait, spot: Spot::default() })
+ }
+ 

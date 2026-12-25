@@ -132,6 +132,7 @@ aq status <id> --wait 60            # 接着等排队中或运行中的任务
 aq hold ios-sim --account alice     # 借一台新模拟器和一个测试账号
 aq release <借用id>                 # 归还
 aq cancel <id>                      # 撤销排队中或运行中的任务
+aq first <id>                       # 由你决定先跑哪个：排到最前（--undo 撤回）
 aq status --human                   # 全机情况，给人看
 aq status --top                     # 实时仪表盘，类似 htop（Ctrl-C 退出）
 aq status --top --json              # 同一份内容打印一次，一个 JSON 对象，给别的程序读

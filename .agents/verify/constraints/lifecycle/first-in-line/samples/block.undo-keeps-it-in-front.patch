@@ -1,0 +1,12 @@
+diff --git a/src/app/first.rs b/src/app/first.rs
+--- a/src/app/first.rs
++++ b/src/app/first.rs
+@@ -51,7 +51,7 @@
+     if !q.iter().any(|w| w.id == id) {
+         return Err(not_waiting(c, id)?);
+     }
+-    let at = (!undo).then(|| next_first_at(&q, ctx.now()));
++    let at = Some(next_first_at(&q, ctx.now()));
+     if !(aq_store::set_exec_first(c, id, at)? || aq_store::set_hold_first(c, id, at)?) {
+         return Err(not_waiting(c, id)?);
+     }

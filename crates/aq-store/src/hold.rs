@@ -14,9 +14,11 @@ pub struct HoldRow {
     pub requested_at: i64,
     pub acquired_at: Option<i64>,
     pub ended_at: Option<i64>,
+    /// 用户点名排到最前的时刻；没点过为空。
+    pub first_at: Option<i64>,
 }
 
-const COLS: &str = "id, status, request, owner_pid, owner_started_at, requested_at, acquired_at, ended_at";
+const COLS: &str = "id, status, request, owner_pid, owner_started_at, requested_at, acquired_at, ended_at, first_at";
 
 fn bad(what: &str, v: &str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, format!("{what}: {v}").into())
@@ -33,6 +35,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<HoldRow> {
         requested_at: r.get(5)?,
         acquired_at: r.get(6)?,
         ended_at: r.get(7)?,
+        first_at: r.get(8)?,
     })
 }
 
@@ -109,6 +112,12 @@ pub fn set_device(c: &Connection, hold_id: &str, seq: i64, udid: &str) -> Result
 
 pub fn mark_held(c: &Connection, id: &str, now: i64) -> Result<bool> {
     let n = c.execute("UPDATE holds SET status = 'held', acquired_at = ?2 WHERE id = ?1 AND status = 'waiting'", params![id, now])?;
+    Ok(n == 1)
+}
+
+/// 排到最前（写时刻）或撤回（写空）：只动还在等的。
+pub fn set_hold_first(c: &Connection, id: &str, at: Option<i64>) -> Result<bool> {
+    let n = c.execute("UPDATE holds SET first_at = ?2 WHERE id = ?1 AND status = 'waiting'", params![id, at])?;
     Ok(n == 1)
 }
 

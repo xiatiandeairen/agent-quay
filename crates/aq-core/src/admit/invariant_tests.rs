@@ -63,7 +63,7 @@ fn arb_item(i: usize, cap: &Capacity) -> impl Strategy<Value = Item> {
     let exec =
         (any::<bool>(), 1i64..=max_mem.max(2), prop::option::of(1i64..120), any::<bool>()).prop_map(move |(heavy, mem, est, overdue)| {
             let r = Resources { heavy, mem_mb: mem };
-            Item { id: format!("e{i}"), small: small(&r, est), overdue, demand: Demand::Exec(r) }
+            Item { id: format!("e{i}"), small: small(&r, est), overdue, named: false, demand: Demand::Exec(r) }
         });
     let types = prop::collection::vec(
         prop::sample::select(vec![
@@ -87,7 +87,7 @@ fn arb_item(i: usize, cap: &Capacity) -> impl Strategy<Value = Item> {
                 })
                 .collect();
             let req = HoldRequest { devices, accounts: accs.into_iter().map(String::from).collect(), exclude: vec![], specs, for_s: None };
-            Item { id: format!("h{i}"), small: false, overdue: false, demand: Demand::Hold(req) }
+            Item { id: format!("h{i}"), small: false, overdue: false, named: false, demand: Demand::Hold(req) }
         });
     prop_oneof![exec, hold]
 }
@@ -203,7 +203,7 @@ proptest! {
         l0.heavy = 0;
         sys.disk_free_mb = cap.disk_floor_mb + 1;
         let r = Resources { heavy: heavy && cap.heavy_slots > 0, mem_mb: (cap.physical_mem_mb * mem_frac / 100).max(1) };
-        items.insert(0, Item { id: "head".into(), small: false, overdue: true, demand: Demand::Exec(r) });
+        items.insert(0, Item { id: "head".into(), small: false, overdue: true, named: false, demand: Demand::Exec(r) });
         let items = queued(&cap, items);
         prop_assume!(items.first().is_some_and(|i| i.id == "head"));
         let out = admit(&items, l0, &cap, &sys);

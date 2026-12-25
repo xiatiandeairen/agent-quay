@@ -1,12 +1,12 @@
 diff --git a/src/app/top.rs b/src/app/top.rs
 --- a/src/app/top.rs
 +++ b/src/app/top.rs
-@@ -102,7 +102,7 @@
+@@ -118,7 +118,7 @@
          .map(|h| {
              let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": (!id.is_empty()).then_some(id)})).collect();
              let r = &h.row;
--            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
-+            json!({"id": r.id, "status": "waiting", "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
+-            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts, "wait": h.wait, "place": h.spot.place, "first": h.spot.first})
++            json!({"id": r.id, "status": "waiting", "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts, "wait": h.wait, "place": h.spot.place, "first": h.spot.first})
          })
          .collect();
      json!({

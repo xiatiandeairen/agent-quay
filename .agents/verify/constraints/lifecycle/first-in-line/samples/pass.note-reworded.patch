@@ -1,0 +1,12 @@
+diff --git a/src/app/first.rs b/src/app/first.rs
+--- a/src/app/first.rs
++++ b/src/app/first.rs
+@@ -55,7 +55,7 @@
+     if !(aq_store::set_exec_first(c, id, at)? || aq_store::set_hold_first(c, id, at)?) {
+         return Err(not_waiting(c, id)?);
+     }
+-    ctx.log_note(id, if undo { "aq first --undo: back to its place by arrival" } else { "aq first: moved to the front of the queue" });
++    ctx.log_note(id, if undo { "aq first --undo: back to its place by arrival" } else { "aq first: goes next" });
+     let place = order(queue(c)?).iter().position(|x| x == id).map(|i| i + 1);
+     let mut v = match (aq_store::get_exec(c, id)?, aq_store::get_hold(c, id)?) {
+         (Some(e), _) => view::exec_json(ctx, &e, None),

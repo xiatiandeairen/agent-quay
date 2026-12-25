@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use crate::admit::{admit, small, AdmitResult, Demand, Item, Ledger, SysSample};
 use crate::capacity::{Capacity, Limits};
 use crate::model::{AccountRow, DeviceRow, ExecStatus, ExecView, HoldStatus, HoldView, ReclaimReason};
+use crate::order::Waiter;
 
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
@@ -147,24 +148,33 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
     l
 }
 
-/// 排队项：已评估的 queued 执行 + 还没分配的 waiting 借用，按到达时间（同时到达按 id）。
+/// 排队项：已评估的 queued 执行 + 还没分配的 waiting 借用，先后见 [`crate::order`]。
 /// 执行的已等时长从提交时刻算。
 fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
-    let mut v: Vec<(i64, Item)> = vec![];
+    let mut v: Vec<(Waiter, Item)> = vec![];
+    let waiter = |id: &str, at, first_at| Waiter { id: id.into(), at, first_at };
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
         if let Some(r) = e.res {
             let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
-            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue }));
+            let item = Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue, named: e.first_at.is_some() };
+            v.push((waiter(&e.id, e.submitted_at, e.first_at), item));
         }
     }
     let allocated: Vec<&str> = s.devices.iter().map(|d| d.hold_id.as_str()).collect();
     for h in s.holds.iter().filter(|h| h.status == HoldStatus::Waiting) {
         let respawn = actions.contains(&Action::RespawnHold(h.id.clone()));
         if respawn || !allocated.contains(&h.id.as_str()) {
-            v.push((h.requested_at, Item { id: h.id.clone(), demand: Demand::Hold(h.request.clone()), small: false, overdue: false }));
+            let item = Item {
+                id: h.id.clone(),
+                demand: Demand::Hold(h.request.clone()),
+                small: false,
+                overdue: false,
+                named: h.first_at.is_some(),
+            };
+            v.push((waiter(&h.id, h.requested_at, h.first_at), item));
         }
     }
-    v.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
+    v.sort_by(|a, b| a.0.rank().cmp(&b.0.rank()));
     v.into_iter().map(|(_, it)| it).collect()
 }
 

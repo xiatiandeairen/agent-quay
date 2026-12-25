@@ -1,0 +1,13 @@
+constraint: 用户用 `aq first` 点名后：排队先后是后点的在最前、先点的其次、其余按提交先后；已等的时间、正在跑的任务不受影响；放行仍不超名额和内存，只挡住要同样东西的；没被点名的最终仍轮得到。`--undo` 回到按提交先后的位置；已经开始、结束的拒绝
+why: 用户 2026-12-24 定稿：插队"用于人为插队的场景"，"不打断正在跑的"，"已等的时间保留"。插队若能突破容量会压垮机器；若改了等待时间，久等单独放行的门槛就不准，后面的可能一直轮不到
+type: test
+tests:
+- av_first_last_named_goes_to_the_front_and_can_step_back
+- av_first_only_what_still_waits
+- av_first_named_takes_the_next_slot_within_capacity
+- av_first_named_blocks_only_who_needs_the_same
+- av_first_everyone_still_gets_a_turn_under_pressure
+- av_first_a_named_hold_does_not_keep_the_overdue_from_its_turn
+update_when: 排队先后的规则有意改动
+gaps:
+- agent 没得到用户同意就自己用 `aq first`：只写在 skill 里，aq 分不清是谁让用的

@@ -151,8 +151,11 @@ pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
 pub use exec::{active_execs, family_history, family_measured_before, get_exec, history, machine_history, measured_before};
 pub use exec::{
     cancel_queued, cancel_running, finish, insert_exec, interrupt, mark_heavy, mark_running, reject_exec, request_cancel, set_estimate,
+    set_exec_first,
 };
-pub use hold::{accounts, active_holds, allocate, clear_allocation, devices, end_hold, get_hold, insert_hold, mark_held, set_device};
+pub use hold::{
+    accounts, active_holds, allocate, clear_allocation, devices, end_hold, get_hold, insert_hold, mark_held, set_device, set_hold_first,
+};
 pub use hold::{delete_device_row, orphan_sim_rows, reject_hold};
 pub use retention::prune;
 pub use snapshot::snapshot;

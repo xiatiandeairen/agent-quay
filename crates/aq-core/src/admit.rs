@@ -1,4 +1,4 @@
-//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务 + 排头保留
+//! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务（用户点名的在最前）+ 排头保留
 //! + 久等的排头单独放行。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -6,7 +6,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::capacity::Capacity;
 use crate::model::{DeviceType, HoldRequest, Resources};
 
+mod alone;
 mod kind;
+use alone::{goes_alone, lets_alone_pass};
 pub use kind::Kind;
 
 /// 系统报的内存压力（macOS `kern.memorystatus_vm_pressure_level`：1 正常、2 warn、4 critical）。
@@ -121,6 +123,8 @@ pub struct Item {
     pub small: bool,
     /// 执行已排队超过单独放行的门槛（`Limits::alone_after_ms`）。借用恒为 false。
     pub overdue: bool,
+    /// 用户点名排到最前的。
+    pub named: bool,
 }
 
 struct Need {
@@ -299,28 +303,20 @@ fn lane_helped(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, reserved: 
     !miss.is_empty() || reserved.is_some_and(|(_, r)| touches(&normal, r))
 }
 
-/// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行。
-/// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
-fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
-    matches!(it.demand, Demand::Exec(_))
-        && it.overdue
-        && l.big == 0
-        && !miss.is_empty()
-        && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
-}
-
 fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n: &Need, picked: Vec<Option<String>>, via: Via) {
     commit(n, &picked, l, cap);
     let devices = n.devices.iter().copied().zip(picked).collect();
     out.admitted.push(Admission { id: it.id.clone(), devices, via });
 }
 
-/// 按到达顺序过一遍队列。`items` 必须已按到达时间排好。
+/// 按先后过一遍队列。`items` 必须已按 [`crate::order`] 排好。
 /// 第一个放不下的是排头：它缺的资源只留给它。磁盘底线（disk_full）不预留——
 /// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手。
 pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> AdmitResult {
     let mut out = AdmitResult::default();
     let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
+    // 单独放行的机会还在不在：给第一个放不下的
+    let mut alone = true;
     for it in items {
         let mut n = need_of(&it.demand, cap);
         n.small = it.small;
@@ -331,7 +327,7 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
             admit_one(&mut out, &mut l, cap, it, &n, picked, via);
             continue;
         }
-        if reserved.is_none() && goes_alone(it, &miss, &l) {
+        if alone && goes_alone(it, &miss, &l) {
             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
             continue;
         }
@@ -346,6 +342,8 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
             }
             _ => miss.iter().cloned().collect(),
         };
+        let only_disk = miss.iter().all(|k| *k == Kind::DiskFull);
+        alone &= only_disk || lets_alone_pass(it, &miss);
         if reserved.is_none() {
             let keep: BTreeSet<Kind> = miss.into_iter().filter(|k| *k != Kind::DiskFull).collect();
             if !keep.is_empty() {

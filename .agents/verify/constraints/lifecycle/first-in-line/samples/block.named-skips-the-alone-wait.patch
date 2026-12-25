@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -156,7 +156,7 @@
+     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
+         if let Some(r) = e.res {
+             let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
+-            let item = Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue, named: e.first_at.is_some() };
++            let item = Item { id: e.id.clone(), demand: Demand::Exec(r), small: small(&r, e.est_s), overdue: overdue || e.first_at.is_some(), named: e.first_at.is_some() };
+             v.push((waiter(&e.id, e.submitted_at, e.first_at), item));
+         }
+     }

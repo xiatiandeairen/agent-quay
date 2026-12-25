@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 
+use aq_core::admit::SysSample;
 use aq_core::check::{plan, Action, Plan, Probes, Snapshot};
 use aq_core::model::{ExecStatus, HoldStatus, ReclaimReason};
 use aq_core::ports::{Locks, Procs, SysRes};
@@ -16,6 +17,8 @@ use super::spawn;
 /// 检查结果；`self_id` 自己的锁不探测（自己持有）。
 pub struct Checked {
     pub plan: Plan,
+    /// 这次检查采到的整机读数。
+    pub sys: SysSample,
 }
 
 pub(crate) fn mtime_ms(p: &std::path::Path) -> Option<i64> {
@@ -123,7 +126,7 @@ pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: 
     if reclaimed || !aq_store::orphan_sim_rows(c)?.is_empty() || super::simgc::due(ctx) {
         super::simgc::kick(ctx)?;
     }
-    Ok(Checked { plan })
+    Ok(Checked { plan, sys: probes.sys })
 }
 
 /// 单独开一个事务做检查（status、cancel、release 开头用）。

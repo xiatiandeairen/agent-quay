@@ -26,6 +26,7 @@ fn word(code: &str) -> String {
         "mem" => "memory".into(),
         "mem_pressure" => "memory pressure".into(),
         "disk_full" => "disk (needs cleanup)".into(),
+        account if account.starts_with("account:") => account.replacen(':', " ", 1),
         other => panic!("这个测试没造出的等待原因：{other}"),
     }
 }
@@ -64,6 +65,7 @@ fn assert_same_as_status(e: &Env) -> Rows {
     assert_eq!(from_top(&t["holds"]).len(), from_status(&s.lines, "hd_").len(), "借用条数一致");
     let status_of = |r: Rows| r.into_iter().map(|(id, (st, _))| (id, st)).collect::<BTreeMap<_, _>>();
     assert_eq!(status_of(from_top(&t["holds"])), status_of(from_status(&s.lines, "hd_")), "借用和状态一致");
+    assert_eq!(from_top(&t["holds"]), from_status(&s.lines, "hd_"), "借用的等待原因和 aq status 一致");
     let count = |st: &str| tasks.values().filter(|r| r.0 == st).count();
     for (k, n) in [("running", count("running")), ("queued", count("queued"))] {
         assert_eq!((&t[k], &s.one()[k]), (&json!(n), &json!(n)), "{k}：{t}");
@@ -82,6 +84,9 @@ fn av_top_json_matches_status_json_tasks_and_wait_reasons_match_status() {
     let ids: Vec<String> = (0..3).map(|_| e.aq(&args).id()).collect();
     assert_eq!(e.wait_status(&ids[0], 10, &["running"]).status(), "running");
     assert_eq!(e.aq(&["hold", "desktop"]).status(), "held");
+    assert_eq!(e.aq(&["hold", "browser", "--account", "alice"]).status(), "held");
+    let waiting = e.aq(&["hold", "browser", "--account", "alice", "--wait", "0"]);
+    assert_eq!(from_top(&top(&e)["holds"])[&waiting.id()], ("waiting".into(), vec!["account alice".into()]));
     let rows = assert_same_as_status(&e);
     assert_eq!(rows[&ids[0]], ("running".into(), vec![]), "在跑的没有等待原因");
     assert_eq!(rows[&ids[1]], ("queued".into(), vec!["heavy slot".into()]));
@@ -103,14 +108,27 @@ fn json_fields_are_stable() {
     let w = e.aq(&["hold", "browser", "desktop", "--account", "alice", "--wait", "0"]);
     assert_eq!((h.status(), w.status()), ("held", "waiting"), "{} {}", h.stdout, w.stdout);
     let t = top(&e);
-    let want = ["cpu_pct", "disk_pct", "heavy_slots", "heavy_used", "held", "holds", "mem_pct", "queued", "running", "tasks"];
+    let want = [
+        "cpu_pct",
+        "disk_pct",
+        "heavy_slots",
+        "heavy_used",
+        "held",
+        "holds",
+        "mem_pct",
+        "mem_pressure",
+        "queued",
+        "running",
+        "swapping",
+        "tasks",
+    ];
     assert_eq!(keys(&t), want);
     assert_eq!((&t["held"], &t["heavy_slots"], &t["cpu_pct"], &t["disk_pct"]), (&json!(1), &json!(2), &json!(20), &json!(50)), "{t}");
-    assert_eq!(keys(&t["tasks"][0]), ["id", "secs", "status", "wait", "what"]);
+    assert_eq!(keys(&t["tasks"][0]), ["first", "heavy", "id", "place", "secs", "status", "wait", "what"]);
     assert!(t["tasks"][0]["wait"].is_array() && t["tasks"][0]["secs"].is_i64(), "{t}");
     let hold = |id: &str| t["holds"].as_array().and_then(|a| a.iter().find(|v| v["id"] == id)).cloned().unwrap_or_default();
     let (held, waiting) = (hold(&h.id()), hold(&w.id()));
-    assert_eq!(keys(&held), ["accounts", "devices", "id", "owner_pid", "secs", "status", "what"]);
+    assert_eq!(keys(&held), ["accounts", "devices", "first", "id", "owner_pid", "place", "secs", "status", "wait", "what"]);
     assert_eq!(keys(&waiting), keys(&held), "等待中的借用字段一样");
     assert_eq!((&held["devices"], &held["accounts"]), (&h.one()["devices"], &json!(["alice"])), "设备 id 完整，和 aq hold 给的一样");
     assert_eq!(held["owner_pid"], Value::Null, "认不出借用者");

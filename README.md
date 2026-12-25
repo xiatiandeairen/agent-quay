@@ -132,6 +132,7 @@ aq status <id> --wait 60            # keep waiting on a queued or running task
 aq hold ios-sim --account alice     # borrow a fresh simulator plus a test account
 aq release <hold-id>                # give them back
 aq cancel <id>                      # drop a queued or running task
+aq first <id>                       # you decide what goes next: move it to the front (--undo to step back)
 aq status --human                   # everything on this machine, readable
 aq status --top                     # live dashboard, like htop (Ctrl-C to quit)
 aq status --top --json              # the same dashboard once, as one JSON object, for other programs

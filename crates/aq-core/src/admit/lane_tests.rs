@@ -9,11 +9,11 @@ fn sys() -> SysSample {
     SysSample { mem_total_mb: 36_000, mem_avail_mb: 30_000, disk_total_mb: 1_000_000, disk_free_mb: 500_000, ..SysSample::default() }
 }
 fn ex(id: &str, heavy: bool, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }), small: false, overdue: false }
+    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }), small: false, overdue: false, named: false }
 }
 fn hold(id: &str, devices: Vec<DeviceType>) -> Item {
     let demand = Demand::Hold(HoldRequest { devices, accounts: vec![], exclude: vec![], specs: vec![], for_s: None });
-    Item { id: id.into(), demand, small: false, overdue: false }
+    Item { id: id.into(), demand, small: false, overdue: false, named: false }
 }
 fn ids(r: &AdmitResult) -> Vec<&str> {
     r.admitted.iter().map(|a| a.id.as_str()).collect()

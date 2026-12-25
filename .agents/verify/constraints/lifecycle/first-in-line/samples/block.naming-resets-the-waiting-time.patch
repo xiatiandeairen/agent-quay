@@ -1,0 +1,12 @@
+diff --git a/crates/aq-store/src/exec.rs b/crates/aq-store/src/exec.rs
+--- a/crates/aq-store/src/exec.rs
++++ b/crates/aq-store/src/exec.rs
+@@ -123,7 +123,7 @@
+ 
+ /// 排到最前（写时刻）或撤回（写空）：只动还在排队的，不碰提交时间。
+ pub fn set_exec_first(c: &Connection, id: &str, at: Option<i64>) -> Result<bool> {
+-    let n = c.execute("UPDATE executions SET first_at = ?2 WHERE id = ?1 AND status = 'queued'", params![id, at])?;
++    let n = c.execute("UPDATE executions SET first_at = ?2, submitted_at = coalesce(?2, submitted_at) WHERE id = ?1 AND status = 'queued'", params![id, at])?;
+     changed(n, id, "set_exec_first")
+ }
+ 

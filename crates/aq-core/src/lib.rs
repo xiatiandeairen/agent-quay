@@ -9,6 +9,7 @@ pub mod devname;
 pub mod devspec;
 pub mod estimate;
 pub mod model;
+pub mod order;
 pub mod ports;
 pub mod retry;
 pub mod signature;

@@ -1,7 +1,7 @@
-diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
---- a/crates/aq-core/src/admit.rs
-+++ b/crates/aq-core/src/admit.rs
-@@ -306,7 +306,7 @@
+diff --git a/crates/aq-core/src/admit/alone.rs b/crates/aq-core/src/admit/alone.rs
+--- a/crates/aq-core/src/admit/alone.rs
++++ b/crates/aq-core/src/admit/alone.rs
+@@ -11,7 +11,7 @@
          && it.overdue
          && l.big == 0
          && !miss.is_empty()
@@ -9,4 +9,4 @@ diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 +        && miss.iter().all(|k| matches!(k, Kind::Mem))
  }
  
- fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n: &Need, picked: Vec<Option<String>>, via: Via) {
+ /// 点名排到最前、自己又永远不能单独放行的（借用，或还缺内存以外东西的执行）：不挡后面久等的单独放行，

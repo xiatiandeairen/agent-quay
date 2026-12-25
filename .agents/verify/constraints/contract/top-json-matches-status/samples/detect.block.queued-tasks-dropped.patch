@@ -1,11 +1,11 @@
 diff --git a/src/app/top.rs b/src/app/top.rs
 --- a/src/app/top.rs
 +++ b/src/app/top.rs
-@@ -94,6 +94,7 @@
+@@ -108,6 +108,7 @@
      let tasks: Vec<Value> = f
          .tasks
          .iter()
 +        .filter(|t| t.wait.is_empty())
-         .map(|Task { row: r, wait }| json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": r.what, "wait": wait}))
-         .collect();
-     let holds: Vec<Value> = f
+         .map(|Task { row: r, wait, spot, heavy }| {
+             json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": r.what, "wait": wait, "place": spot.place, "first": spot.first, "heavy": heavy})
+         })

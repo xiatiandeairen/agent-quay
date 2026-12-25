@@ -7,9 +7,10 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::time::Duration;
 
-use aq_core::admit::Kind;
+use aq_core::admit::{Kind, Pressure};
 use aq_core::estimate::Source;
 use aq_core::model::{ExecStatus, HoldStatus, ProcId};
+use aq_core::order::order;
 use aq_store::{ExecRow, HoldRow, Store};
 use serde_json::{json, Value};
 
@@ -25,10 +26,19 @@ pub struct Row {
     pub note: String,
 }
 
-/// 一个活动的执行；wait：排队时在等的每类资源，没有时为空。
+/// 在队里的位置：place 从 1 开始，不在排队时为空；first：用户点名排到最前的。
+#[derive(Default, Clone, Copy)]
+pub struct Spot {
+    pub place: Option<usize>,
+    pub first: bool,
+}
+
+/// 一个活动的执行；wait：排队时在等的每类资源，没有时为空；heavy：还没评估时为空。
 pub struct Task {
     pub row: Row,
     pub wait: Vec<String>,
+    pub spot: Spot,
+    pub heavy: Option<bool>,
 }
 
 /// 一个未归还的借用；owner_pid：认不出借用者时为 None。devices 是（类型，id），还没分到或还没建好时 id 为空串，--json 里是 null。
@@ -39,6 +49,8 @@ pub struct Hold {
     pub owner_pid: Option<i64>,
     pub devices: Vec<(String, String)>,
     pub accounts: Vec<String>,
+    pub wait: Vec<String>,
+    pub spot: Spot,
 }
 
 /// 一帧要画的全部数据。
@@ -51,6 +63,8 @@ pub struct Frame {
     pub disk_pct: i64,
     pub heavy_used: i64,
     pub heavy_slots: i64,
+    pub pressure: Pressure,
+    pub swapping: bool,
     pub tasks: Vec<Task>,
     pub holds: Vec<Hold>,
 }
@@ -94,7 +108,9 @@ fn to_json(f: &Frame) -> Value {
     let tasks: Vec<Value> = f
         .tasks
         .iter()
-        .map(|Task { row: r, wait }| json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": r.what, "wait": wait}))
+        .map(|Task { row: r, wait, spot, heavy }| {
+            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": r.what, "wait": wait, "place": spot.place, "first": spot.first, "heavy": heavy})
+        })
         .collect();
     let holds: Vec<Value> = f
         .holds
@@ -102,7 +118,7 @@ fn to_json(f: &Frame) -> Value {
         .map(|h| {
             let devices: Vec<Value> = h.devices.iter().map(|(t, id)| json!({"type": t, "id": (!id.is_empty()).then_some(id)})).collect();
             let r = &h.row;
-            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts})
+            json!({"id": r.id, "status": r.status, "secs": r.secs.max(0), "what": h.what, "owner_pid": h.owner_pid, "devices": devices, "accounts": h.accounts, "wait": h.wait, "place": h.spot.place, "first": h.spot.first})
         })
         .collect();
     json!({
@@ -114,6 +130,12 @@ fn to_json(f: &Frame) -> Value {
         "disk_pct": f.disk_pct,
         "heavy_used": f.heavy_used,
         "heavy_slots": f.heavy_slots,
+        "mem_pressure": match f.pressure {
+            Pressure::Normal => "normal",
+            Pressure::Warn => "warn",
+            Pressure::Critical => "critical",
+        },
+        "swapping": f.swapping,
         "tasks": tasks,
         "holds": holds,
     })
@@ -128,8 +150,19 @@ pub fn collect(ctx: &Ctx, store: &mut Store) -> AppResult<Frame> {
     // 和 tasks 取自同一次读取：对账后有任务刚好结束时，计数也不会和列表对不上
     let running = execs.iter().filter(|e| e.status == ExecStatus::Running).count() as i64;
     let heavy_used = execs.iter().filter(|e| e.status == ExecStatus::Running && e.res.is_some_and(|r| r.heavy)).count() as i64;
-    let tasks = execs.iter().map(|e| task_row(store, e, now, &ck.plan.admit.waiting_for)).collect();
-    let holds = aq_store::active_holds(store.conn())?.iter().map(|h| hold_row(store, h, now)).collect::<AppResult<Vec<_>>>()?;
+    let held = aq_store::active_holds(store.conn())?;
+    let devs = aq_store::devices(store.conn())?;
+    let queue = order(super::first::waiters(&execs, &held, |id| devs.iter().any(|d| d.hold_id == id)));
+    let spot = |id: &str, first_at: Option<i64>| {
+        let place = queue.iter().position(|x| x == id).map(|i| i + 1);
+        Spot { place, first: place.is_some() && first_at.is_some() }
+    };
+    let waiting = &ck.plan.admit.waiting_for;
+    let tasks = execs.iter().map(|e| Task { spot: spot(&e.id, e.first_at), ..task_row(store, e, now, waiting) }).collect();
+    let holds = held
+        .iter()
+        .map(|h| Ok(Hold { spot: spot(&h.id, h.first_at), ..hold_row(store, h, now, waiting)? }))
+        .collect::<AppResult<Vec<_>>>()?;
     Ok(Frame {
         running,
         queued: execs.len() as i64 - running,
@@ -139,6 +172,8 @@ pub fn collect(ctx: &Ctx, store: &mut Store) -> AppResult<Frame> {
         disk_pct: g("disk_pct"),
         heavy_used,
         heavy_slots: ctx.config.cap.heavy_slots,
+        pressure: ck.sys.pressure,
+        swapping: ck.sys.swapping,
         tasks,
         holds,
     })
@@ -158,10 +193,14 @@ fn kind_en(k: &Kind) -> String {
     }
 }
 
+fn words(waiting: &HashMap<String, Vec<Kind>>, id: &str) -> Vec<String> {
+    waiting.get(id).map(|k| k.iter().map(kind_en).collect()).unwrap_or_default()
+}
+
 fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<Kind>>) -> Task {
     let mut wait = vec![];
     let (since, note) = if e.status == ExecStatus::Queued {
-        wait = waiting.get(&e.id).map(|k| k.iter().map(kind_en).collect()).unwrap_or_default();
+        wait = words(waiting, &e.id);
         (e.submitted_at, if wait.is_empty() { "next up".into() } else { format!("wait: {}", wait.join(", ")) })
     } else {
         let src = match super::human::source(store, e).0 {
@@ -172,10 +211,10 @@ fn task_row(store: &Store, e: &ExecRow, now: i64, waiting: &HashMap<String, Vec<
         (e.started_at.unwrap_or(now), format!("estimate: {src}"))
     };
     let row = Row { id: e.id.clone(), status: e.status.as_str().into(), secs: (now - since) / 1000, what: e.argv.join(" "), note };
-    Task { row, wait }
+    Task { row, wait, spot: Spot::default(), heavy: e.res.map(|r| r.heavy) }
 }
 
-fn hold_row(store: &Store, h: &HoldRow, now: i64) -> AppResult<Hold> {
+fn hold_row(store: &Store, h: &HoldRow, now: i64, waiting: &HashMap<String, Vec<Kind>>) -> AppResult<Hold> {
     let mut devs = super::view::hold_devices(store.conn(), &h.id)?;
     let mut what: Vec<String> = devs
         .iter()
@@ -191,7 +230,8 @@ fn hold_row(store: &Store, h: &HoldRow, now: i64) -> AppResult<Hold> {
         full.splice(0..0, h.request.devices.iter().map(ToString::to_string));
     }
     let row = Row { id: h.id.clone(), status: h.status.as_str().into(), secs: (now - since) / 1000, what: what.join(", "), note };
-    Ok(Hold { row, what: full.join(", "), owner_pid, devices: devs, accounts: h.request.accounts.clone() })
+    let wait = if h.status == HoldStatus::Waiting { words(waiting, &h.id) } else { vec![] };
+    Ok(Hold { row, what: full.join(", "), owner_pid, devices: devs, accounts: h.request.accounts.clone(), wait, spot: Spot::default() })
 }
 
 struct Paint(bool);
@@ -296,77 +336,4 @@ pub fn render(f: &Frame, width: usize, color: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(id: &str, status: &str, what: &str, note: &str) -> Row {
-        Row { id: id.into(), status: status.into(), secs: 75, what: what.into(), note: note.into() }
-    }
-
-    fn frame() -> Frame {
-        Frame {
-            running: 1,
-            queued: 1,
-            held: 1,
-            cpu_pct: 97,
-            mem_pct: 40,
-            disk_pct: 85,
-            heavy_used: 1,
-            heavy_slots: 2,
-            tasks: vec![
-                Task { row: row("ex_01m7ngpn0nz24jpj1bwqs808jc", "running", "./build.sh", "estimate: measured"), wait: vec![] },
-                Task {
-                    row: row("ex_01m7ngpn0nz24jpj1bwqw589x0", "queued", "./test.sh", "wait: heavy slot"),
-                    wait: vec!["heavy slot".into()],
-                },
-            ],
-            holds: vec![Hold {
-                row: row("hd_01m7nh7rvj937frahkt556b2qw", "held", "ios-sim 770B7751", "owner pid 3746"),
-                what: "ios-sim 770B7751".into(),
-                owner_pid: Some(3746),
-                devices: vec![],
-                accounts: vec![],
-            }],
-        }
-    }
-
-    #[test]
-    fn frame_shows_gauges_and_one_row_per_object() {
-        let s = render(&frame(), 120, false);
-        assert!(!s.contains('\x1b'), "不着色时没有控制码：{s}");
-        assert!(s.starts_with("aq · running 1 · queued 1 · held 1"));
-        let cpu = s.lines().find(|l| l.starts_with("CPU")).unwrap_or_default();
-        assert!(cpu.contains(&format!("[{}{}]", "█".repeat(19), "░")) && cpu.contains("MEM"), "宽屏两个仪表一行：{cpu}");
-        assert!(s.contains(&format!("[{}{}]   1/2", "█".repeat(10), "░".repeat(10))), "重任务名额条：{s}");
-        assert!(s.contains("ex_s808jc") && s.contains("1:15") && s.contains("wait: heavy slot"), "{s}");
-        assert!(s.contains("hd_56b2qw") && s.contains("ios-sim 770B7751") && s.contains("owner pid 3746"), "{s}");
-    }
-
-    #[test]
-    fn json_device_id_is_null_until_created() {
-        let mut f = frame();
-        f.holds[0].devices = vec![("ios-sim".into(), String::new()), ("browser".into(), "aq-1".into())];
-        assert_eq!(to_json(&f)["holds"][0]["devices"], json!([{"type": "ios-sim", "id": null}, {"type": "browser", "id": "aq-1"}]));
-    }
-
-    #[test]
-    fn narrow_terminal_stacks_gauges_and_fits_width() {
-        let mut f = frame();
-        f.tasks[0].row.what = "xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' build".into();
-        let s = render(&f, 60, false);
-        assert!(s.lines().all(|l| l.chars().count() <= 60), "每行不超过终端宽度：\n{s}");
-        assert!(s.lines().any(|l| l.starts_with("CPU") && !l.contains("MEM")), "窄屏一个仪表一行：\n{s}");
-        assert!(s.contains("xcodebuild -…") && s.contains('…'), "长命令截断：\n{s}");
-        let empty = Frame { tasks: vec![], holds: vec![], ..frame() };
-        let e = render(&empty, 60, false);
-        assert!(e.contains("no tasks") && e.contains("nothing borrowed"), "{e}");
-    }
-
-    #[test]
-    fn color_marks_status_and_high_usage() {
-        let s = render(&frame(), 120, true);
-        assert!(s.contains("\x1b[31m█"), "CPU 97% 标红：{s:?}");
-        assert!(s.contains("\x1b[33m█"), "磁盘 85% 标黄：{s:?}");
-        assert!(s.contains("\x1b[32mrunning") && s.contains("\x1b[33mqueued") && s.contains("\x1b[36mheld"), "{s:?}");
-    }
-}
+mod tests;

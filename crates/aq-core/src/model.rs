@@ -194,6 +194,8 @@ pub struct ExecView {
     pub pgid: Option<ProcId>,
     /// 命令原文：参数里带着借到的设备 id 时刷新该借用。
     pub argv: Vec<String>,
+    /// 用户点名排到最前的时刻；没点过为空。
+    pub first_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -204,6 +206,8 @@ pub struct HoldView {
     pub acquired_at: Option<i64>,
     pub request: HoldRequest,
     pub owner: ProcId,
+    /// 同 [`ExecView::first_at`]。
+    pub first_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

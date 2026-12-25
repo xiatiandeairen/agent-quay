@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -343,7 +343,7 @@
+             _ => miss.iter().cloned().collect(),
+         };
+         let only_disk = miss.iter().all(|k| *k == Kind::DiskFull);
+-        alone &= only_disk || lets_alone_pass(it, &miss);
++        alone &= only_disk;
+         if reserved.is_none() {
+             let keep: BTreeSet<Kind> = miss.into_iter().filter(|k| *k != Kind::DiskFull).collect();
+             if !keep.is_empty() {
