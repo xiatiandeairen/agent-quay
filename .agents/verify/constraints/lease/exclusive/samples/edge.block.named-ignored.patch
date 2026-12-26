@@ -1,4 +1,3 @@
-expect-output: named phone
 diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 --- a/crates/aq-core/src/admit.rs
 +++ b/crates/aq-core/src/admit.rs

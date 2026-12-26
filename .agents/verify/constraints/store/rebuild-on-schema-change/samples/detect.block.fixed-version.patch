@@ -1,4 +1,3 @@
-expect-output: schema_version_follows_schema_sql
 diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
 --- a/crates/aq-store/src/lib.rs
 +++ b/crates/aq-store/src/lib.rs

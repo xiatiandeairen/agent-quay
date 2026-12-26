@@ -1,4 +1,3 @@
-expect-output: owner_exit
 diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
 --- a/crates/aq-core/src/check.rs
 +++ b/crates/aq-core/src/check.rs

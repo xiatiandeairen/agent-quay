@@ -1,4 +1,3 @@
-expect-output: never_signals_a_reused_group
 diff --git a/crates/aq-sys/src/procs.rs b/crates/aq-sys/src/procs.rs
 --- a/crates/aq-sys/src/procs.rs
 +++ b/crates/aq-sys/src/procs.rs

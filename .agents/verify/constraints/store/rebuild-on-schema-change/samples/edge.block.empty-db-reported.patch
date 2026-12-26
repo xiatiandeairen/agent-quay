@@ -1,4 +1,3 @@
-expect-output: fresh_and_current_ledgers_are_kept
 diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
 --- a/crates/aq-store/src/lib.rs
 +++ b/crates/aq-store/src/lib.rs

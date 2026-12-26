@@ -136,7 +136,7 @@ fn same_command_at_once_runs_every_time() {
 }
 
 #[test]
-fn content_changed_while_running() {
+fn av_truthful_status_content_changed_while_running() {
     let e = Env::new();
     let repo = e.work().join("repo");
     git_repo(&repo);

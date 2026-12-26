@@ -1,4 +1,3 @@
-expect-output: timeout
 diff --git a/src/app/monitor.rs b/src/app/monitor.rs
 --- a/src/app/monitor.rs
 +++ b/src/app/monitor.rs

@@ -1,4 +1,3 @@
-expect-output: crates/aq-extra/src/lib.rs
 diff --git a/crates/aq-extra/src/lib.rs b/crates/aq-extra/src/lib.rs
 new file mode 100644
 --- /dev/null

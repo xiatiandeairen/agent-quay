@@ -1,4 +1,3 @@
-expect-output: pid_reused_with_other_start_time
 diff --git a/crates/aq-core/src/ports.rs b/crates/aq-core/src/ports.rs
 --- a/crates/aq-core/src/ports.rs
 +++ b/crates/aq-core/src/ports.rs

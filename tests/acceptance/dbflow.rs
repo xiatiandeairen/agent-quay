@@ -122,7 +122,7 @@ fn end_fields() {
 }
 
 #[test]
-fn release_racing_reclaim_single_end() {
+fn av_at_most_once_release_racing_reclaim_single_end() {
     let e = Env::new();
     e.env("AQ_T_IDLE_RECLAIM_S", "1");
     let h = e.aq(&["hold", "ios-sim"]);

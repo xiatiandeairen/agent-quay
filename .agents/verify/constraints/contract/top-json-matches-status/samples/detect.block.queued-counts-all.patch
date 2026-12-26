@@ -1,4 +1,3 @@
-expect-output: top::json_tasks_and_wait_reasons_match_status
 diff --git a/src/app/top.rs b/src/app/top.rs
 --- a/src/app/top.rs
 +++ b/src/app/top.rs

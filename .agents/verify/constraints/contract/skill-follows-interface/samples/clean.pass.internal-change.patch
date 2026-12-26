@@ -1,0 +1,12 @@
+diff --git a/src/app/release.rs b/src/app/release.rs
+--- a/src/app/release.rs
++++ b/src/app/release.rs
+@@ -84,7 +84,7 @@
+     }
+ }
+ 
+-/// SIGTERM → 宽限期 → SIGKILL，等进程组清空（与 runner 的终止相同，只是没有子进程句柄可回收）。
++/// 先 SIGTERM，宽限期后 SIGKILL，等进程组清空（与 runner 的终止相同，只是没有子进程句柄可回收）。
+ fn stop_group(ctx: &Ctx, pgid: i64) {
+     killpg(pgid, SIGTERM);
+     let grace = Instant::now() + ctx.tuning.kill_grace;

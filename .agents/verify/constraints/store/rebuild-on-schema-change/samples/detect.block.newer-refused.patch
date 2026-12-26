@@ -1,4 +1,3 @@
-expect-output: other_version_is_rebuilt_too
 diff --git a/crates/aq-store/src/lib.rs b/crates/aq-store/src/lib.rs
 --- a/crates/aq-store/src/lib.rs
 +++ b/crates/aq-store/src/lib.rs

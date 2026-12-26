@@ -1,4 +1,3 @@
-expect-output: crates/aq-core/src/signature.rs
 diff --git a/crates/aq-core/src/signature.rs b/crates/aq-core/src/signature.rs
 --- a/crates/aq-core/src/signature.rs
 +++ b/crates/aq-core/src/signature.rs

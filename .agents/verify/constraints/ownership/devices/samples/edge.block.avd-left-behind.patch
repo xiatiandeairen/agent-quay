@@ -1,4 +1,3 @@
-expect-output: AVD
 diff --git a/src/app/foreign.rs b/src/app/foreign.rs
 --- a/src/app/foreign.rs
 +++ b/src/app/foreign.rs

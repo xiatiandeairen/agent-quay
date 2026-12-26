@@ -97,7 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tagged_names_belong_only_to_their_ledger() {
+    fn av_devices_tagged_names_belong_only_to_their_ledger() {
         let a = ledger_tag("/x/a/aq");
         let b = ledger_tag("/x/b/aq");
         assert_ne!(a, b);
@@ -108,14 +108,14 @@ mod tests {
     }
 
     #[test]
-    fn legacy_names_only_for_default_ledger() {
+    fn av_devices_legacy_names_only_for_default_ledger() {
         let t = ledger_tag("/x/aq");
         assert_eq!(owner("aq-hd_x-1", &t, true), Owner::Mine("hd_x".into()));
         assert_eq!(owner("aq-hd_x-1", &t, false), Owner::Other);
     }
 
     #[test]
-    fn unknown_names_are_never_mine() {
+    fn av_devices_unknown_names_are_never_mine() {
         let t = ledger_tag("/x/aq");
         for n in ["aq-unknown-0", "aq-demo", "my-sim", "aq-", &format!("aq-{t}-nohold-1")] {
             assert_eq!(owner(n, &t, true), Owner::Other, "{n}");
@@ -123,7 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn other_ledger_names_are_recognized_strictly() {
+    fn av_devices_other_ledger_names_are_recognized_strictly() {
         let mine = ledger_tag("/x/mine/aq");
         let other = ledger_tag("/x/other/aq");
         assert_eq!(other_ledger_hold(&name(&other, "hd_01abc", 1), &mine), Some("hd_01abc".into()));
@@ -141,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn foreign_device_deleted_only_after_continuous_idle() {
+    fn av_devices_foreign_device_deleted_only_after_continuous_idle() {
         const MIN: i64 = 60_000;
         assert_eq!(foreign_step(true, Some(0), 90 * MIN, 30 * MIN), ForeignStep::InUse, "在用就不删，闲置起点作废");
         assert_eq!(foreign_step(false, None, 90 * MIN, 30 * MIN), ForeignStep::StartIdle);
@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn foreign_device_reclaimed_when_holder_gone_or_expired() {
+    fn av_devices_foreign_device_reclaimed_when_holder_gone_or_expired() {
         assert_eq!(owner_step(Some(true), 10, 20), OwnerStep::Keep);
         assert_eq!(owner_step(None, 10, 20), OwnerStep::Keep, "借用者未识别：借期没到就不动");
         assert_eq!(owner_step(Some(false), 10, 20), OwnerStep::HolderGone);

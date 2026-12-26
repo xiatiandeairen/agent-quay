@@ -1,0 +1,10 @@
+constraint: 写执行和借用状态的 SQL 只出现在 aq-store 的 exec.rs、hold.rs，且每一条都列在 allow.txt
+why: state/transitions 的测试只查得到 aq-store 里列出的函数。别处直接写一句 UPDATE … status，就绕过了状态箭头：running 被写回 queued 会让命令再跑一遍，held 被写回 waiting 会让设备被再分配一次
+type: static
+command: sh .agents/verify/constraints/state/sql-sites/check.sh
+update_when: aq-store 有意新增或改写一条写状态的 SQL：同步 allow.txt
+gaps:
+- 动态拼出来的 SQL（字面量里看不出 UPDATE … status）：靠审视
+- 新函数复用已放行的 SQL（调 end_from、复制 end_hold 的 format! 字面量）走非法箭头（样例 edge.gap.new-fn-reuses-end-from）：靠审视
+- SQL 不写在 .rs 字面量里（include_str! 引入 .sql 文件）：不扫
+- 测试豁免按文件名认（tests.rs、*_tests.rs）：生产代码用这种文件名会被跳过

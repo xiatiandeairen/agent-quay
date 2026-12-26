@@ -1,4 +1,3 @@
-expect-output: over_capacity_queues_then_runs_alone
 diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
 --- a/crates/aq-core/src/check.rs
 +++ b/crates/aq-core/src/check.rs

@@ -25,7 +25,7 @@ const EXEC: &str = "INSERT INTO executions (id, status, cwd, argv, profile_key, 
 
 // 建出来的库就是 schema.sql 的结构
 #[test]
-fn schema_matches_schema_sql() {
+fn av_rebuild_on_schema_change_schema_matches_schema_sql() {
     let (_d, s) = fresh();
     let mem = Conn::open_in_memory().unwrap();
     mem.execute_batch(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/crates/aq-store/schema.sql")).unwrap()).unwrap();
@@ -35,7 +35,7 @@ fn schema_matches_schema_sql() {
 }
 
 #[test]
-fn new_db_is_wal_version_and_fk() {
+fn av_rebuild_on_schema_change_new_db_is_wal_version_and_fk() {
     let (_d, s) = fresh();
     let c = s.conn();
     let mode: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
@@ -85,7 +85,7 @@ fn bad_values_rejected() {
 }
 
 #[test]
-fn terminal_status_immutable() {
+fn av_at_most_once_terminal_status_immutable() {
     let (_d, s) = fresh();
     let c = s.conn();
     ok(c, &format!("{EXEC}, finished_at) VALUES ('a','cancelled','/','[]','k',1,2)"));
@@ -95,7 +95,7 @@ fn terminal_status_immutable() {
 }
 
 #[test]
-fn kill_mid_write_leaves_nothing() {
+fn av_rebuild_on_schema_change_kill_mid_write_leaves_nothing() {
     let (d, s) = fresh();
     drop(s);
     let p = d.path().join("aq.db");

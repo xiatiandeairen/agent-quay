@@ -68,7 +68,7 @@ fn boot_failure_rolls_back_group() {
 }
 
 #[test]
-fn idle_reclaim_kills_instance() {
+fn av_leases_bounded_idle_reclaim_kills_instance() {
     let e = Env::new();
     e.env("AQ_T_IDLE_RECLAIM_S", "1");
     let r = e.aq(&["hold", "android-emu"]);
@@ -99,7 +99,7 @@ fn kill_runner_mid_boot_no_residue() {
 }
 
 #[test]
-fn reconcile_kills_only_aq_orphans_never_user_emulator() {
+fn av_devices_reconcile_kills_only_aq_orphans_never_user_emulator() {
     let e = Env::new();
     // 一个 aq 端口上的残留实例（本账本起的、没有对应的活动借用）
     std::fs::write(e.path("emu/running/5610"), "999999").unwrap();
