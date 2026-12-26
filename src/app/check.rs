@@ -118,6 +118,12 @@ fn trial_runs(ctx: &Ctx, c: &Conn, s: &Snapshot) -> AppResult<TrialRuns> {
     Ok(t)
 }
 
+/// 没结束的执行各要用哪个编译槽。没有记录、读不了或没写完整（空的）：不等槽，由 agb 自己排。
+fn slots(ctx: &Ctx, s: &Snapshot) -> HashMap<String, String> {
+    let key = |id: &str| std::fs::read_to_string(ctx.dirs.slot_file(id)).ok().filter(|k| !k.is_empty());
+    s.execs.iter().filter_map(|e| Some((e.id.clone(), key(&e.id)?))).collect()
+}
+
 /// 试跑的执行第一次被看到超过 1G 时记下来：编译这类命令用量会起落，回落时不能又按 1G 记。
 fn note_outgrown(ctx: &Ctx, s: &Snapshot, p: &Probes) {
     let Some(t) = &s.trial else { return };
@@ -138,6 +144,7 @@ pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: 
     if ctx.config.trial_runs {
         snapshot.trial = Some(trial_runs(ctx, c, &snapshot)?);
     }
+    snapshot.slots = slots(ctx, &snapshot);
     let mut guards = HashMap::new();
     let probes = probe(ctx, &snapshot, self_id, &mut guards)?;
     note_outgrown(ctx, &snapshot, &probes);

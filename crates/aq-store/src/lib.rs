@@ -149,7 +149,8 @@ pub fn schema_dump(conn: &Connection) -> Result<Vec<String>> {
 }
 
 pub use exec::{
-    active_execs, family_history, family_measured_before, get_exec, history, largest_peak_mb, machine_history, measured_before,
+    active_execs, big_ended_at, family_history, family_measured_before, get_exec, history, largest_peak_mb, machine_history,
+    measured_before,
 };
 pub use exec::{
     cancel_queued, cancel_running, finish, insert_exec, interrupt, mark_heavy, mark_running, reject_exec, request_cancel, set_estimate,

@@ -1,14 +1,16 @@
 //! 放行：资源记账 + 模拟器台数上限 + 内存压力闸门 + 模拟器冷启动串行 + 磁盘底线 + 先来先服务 + 排头保留
-//! + 久等的排头单独放行。
+//! + 久等的执行单独放行 + 同一个编译槽同时只跑一条。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::capacity::Capacity;
 use crate::model::{DeviceType, HoldRequest, Resources};
 
+mod head;
 mod kind;
 mod sys;
 pub mod trial;
+use head::{goes_alone, lane_helped, Head};
 pub use kind::Kind;
 pub use sys::{Pressure, SysSample};
 use trial::Trial;
@@ -34,12 +36,18 @@ pub struct Ledger {
     pub mem_unused_mb: i64,
     pub devices: HashSet<String>,
     pub accounts: HashSet<String>,
+    /// 运行中的执行占着的编译槽（见 [`crate::signature::slot_key`]）。
+    pub slots: HashSet<String>,
     /// 已分配、还在创建的 iOS 模拟器和 Android 实例台数。
     pub creating: i64,
     /// 已分配的 iOS 模拟器和 Android 实例台数（含创建中、已归还还没删完的）。
     pub sims: i64,
     /// 运行中的非小任务条数（见 [`small`]）：为 0 时久等的排头才能单独放行。
     pub big: i64,
+    /// 没有非小任务在跑还不到单独放行的门槛（`Limits::alone_after_ms`）：这时的压力可能是上一条留下的。
+    pub just_ended: bool,
+    /// 这一轮前面有借用在等内存（不一定是排头）。
+    pub hold_wants_mem: bool,
     /// 试跑用的账；None 是开关关着。
     pub trial: Option<Trial>,
 }
@@ -78,7 +86,7 @@ pub enum Via {
     Normal,
     /// 小任务走快命令通道，且按常规规则这一刻放不进（被压力、实际余量或排头预留挡着）。
     Lane,
-    /// 排头等内存已久、aq 里没有别的非小任务：单独放行，不看内存。
+    /// 等内存已久、前面等着的只有借用、aq 里没有别的非小任务：单独放行，不看内存。
     Alone,
     /// 被内存挡着，占一个试跑名额先跑起来，按实际占用记账（见 [`trial`]）。
     Trial,
@@ -102,8 +110,11 @@ pub struct Item {
     pub trial: bool,
     /// 执行已排队超过单独放行的门槛（`Limits::alone_after_ms`）。借用恒为 false。
     pub overdue: bool,
+    /// 执行要用的编译槽：同一个槽同一时刻只有一条在编译。不经 agb 编译的为 None。借用恒为 None。
+    pub slot: Option<String>,
 }
 
+#[derive(Default)]
 struct Need {
     heavy: bool,
     mem: i64,
@@ -113,21 +124,19 @@ struct Need {
     accounts: Vec<String>,
     exclude: Vec<String>,
     small: bool,
+    slot: Option<String>,
 }
 
 fn need_of(d: &Demand, cap: &Capacity) -> Need {
     match d {
-        Demand::Exec(r) => {
-            Need { heavy: r.heavy, mem: r.mem_mb, devices: vec![], ids: vec![], accounts: vec![], exclude: vec![], small: false }
-        }
+        Demand::Exec(r) => Need { heavy: r.heavy, mem: r.mem_mb, ..Need::default() },
         Demand::Hold(h) => Need {
-            small: false,
-            heavy: false,
             mem: h.devices.iter().map(|t| cap.sim_mem_mb(*t)).sum(),
             devices: h.devices.clone(),
             ids: (0..h.devices.len()).map(|i| h.spec(i).id).collect(),
             accounts: h.accounts.clone(),
             exclude: h.exclude.clone(),
+            ..Need::default()
         },
     }
 }
@@ -196,6 +205,9 @@ fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<K
     if n.heavy && l.heavy >= cap.heavy_slots {
         miss.insert(Kind::Heavy);
     }
+    if let Some(s) = n.slot.as_ref().filter(|s| l.slots.contains(*s)) {
+        miss.insert(Kind::BuildSlot(s.clone()));
+    }
     mem_lacking(n, l, cap, sys, &mut miss);
     let cold = n.devices.iter().filter(|t| cold_boot(**t)).count() as i64;
     if cold > 0 && l.creating > 0 {
@@ -223,6 +235,7 @@ fn touches(n: &Need, reserved: &BTreeSet<Kind>) -> bool {
         Kind::Mem | Kind::MemPressure => n.mem > 0 && !n.small,
         Kind::ColdStart | Kind::SimSlots => n.devices.iter().any(|t| cold_boot(*t)),
         Kind::DiskFull => false,
+        Kind::BuildSlot(s) => n.slot.as_ref() == Some(s),
         Kind::Device(t) => n.devices.contains(t),
         Kind::DeviceId(d) => n.ids.iter().flatten().any(|x| x == d),
         Kind::Account(a) => n.accounts.contains(a),
@@ -247,6 +260,7 @@ fn commit(n: &Need, picked: &[Option<String>], l: &mut Ledger, cap: &Capacity) {
     for a in &n.accounts {
         l.accounts.insert(a.clone());
     }
+    l.slots.extend(n.slot.clone());
 }
 
 /// 磁盘低于底线时的账：此刻剩余、保留底线（MB）。
@@ -273,24 +287,6 @@ pub struct AdmitResult {
     pub disk_full: HashMap<String, DiskGap>,
 }
 
-/// 小任务按常规规则（看压力、实际余量、排头预留）会不会被挡：只为在 aq.log 里记下通道起了作用。
-fn lane_helped(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample, reserved: Option<&(String, BTreeSet<Kind>)>) -> bool {
-    let normal = Need { heavy: n.heavy, mem: n.mem, devices: vec![], ids: vec![], accounts: vec![], exclude: vec![], small: false };
-    let mut miss = BTreeSet::new();
-    mem_lacking(&normal, l, cap, sys, &mut miss);
-    !miss.is_empty() || reserved.is_some_and(|(_, r)| touches(&normal, r))
-}
-
-/// 排头只缺内存类资源（账面、实际余量、压力）、已久等、aq 里没有非小任务在跑：单独放行。
-/// 排头死等的根源是外部占用和压力信号，aq 管不了；这一条只保证「资源最终够用的请求一定能轮到」，同时最多一条。
-fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger) -> bool {
-    matches!(it.demand, Demand::Exec(_))
-        && it.overdue
-        && l.big == 0
-        && !miss.is_empty()
-        && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
-}
-
 fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n: &Need, picked: Vec<Option<String>>, via: Via) {
     commit(n, &picked, l, cap);
     let devices = n.devices.iter().copied().zip(picked).collect();
@@ -298,27 +294,29 @@ fn admit_one(out: &mut AdmitResult, l: &mut Ledger, cap: &Capacity, it: &Item, n
 }
 
 /// 按到达顺序过一遍队列。`items` 必须已按到达时间排好。
-/// 第一个放不下的是排头：它缺的资源只留给它。磁盘底线（disk_full）不预留——
-/// 磁盘写下去不会还，后来者等着也帮不了排头；排头只缺这一样时不占排头位置，由下一个放不下的接手。
+/// 第一个放不下的是排头：它缺的资源只留给它（磁盘和编译槽例外，见 [`head`]）。
 pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> AdmitResult {
     let mut out = AdmitResult::default();
-    let mut reserved: Option<(String, BTreeSet<Kind>)> = None;
+    let mut head: Option<Head> = None;
     // 这一轮不再试跑：前面有只缺内存、已等满单独放行门槛的（一直有试跑在跑，它就等不到），或已有一条单独放行
     let mut no_trials = false;
+    let mut kept = false; // 已经给最早久等的那条留了编译槽
     for it in items {
         let mut n = need_of(&it.demand, cap);
         n.small = it.small;
+        n.slot.clone_from(&it.slot);
         let (miss, picked) = lacking(&n, &l, cap, sys);
         if trial::must_stagger(it, &n, &miss, &l, sys) {
             // 照常占排头，不然后面小一点的命令一直插队
             no_trials |= it.overdue;
-            reserved.get_or_insert_with(|| (it.id.clone(), BTreeSet::from([Kind::Mem])));
+            kept = kept || head::keep_slot(it, &miss, &mut l);
+            head = head.or_else(|| Head::of(it, BTreeSet::from([Kind::Mem])));
             out.waiting_for.insert(it.id.clone(), vec![Kind::Mem]);
             continue;
         }
-        let head_blocks = reserved.as_ref().filter(|(_, r)| touches(&n, r));
+        let head_blocks = head.as_ref().filter(|h| touches(&n, &h.keep));
         if miss.is_empty() && head_blocks.is_none() {
-            let via = if n.small && lane_helped(&n, &l, cap, sys, reserved.as_ref()) { Via::Lane } else { Via::Normal };
+            let via = if n.small && lane_helped(&n, &l, cap, sys, head.as_ref()) { Via::Lane } else { Via::Normal };
             admit_one(&mut out, &mut l, cap, it, &n, picked, via);
             continue;
         }
@@ -330,29 +328,27 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) -> 
             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Trial);
             continue;
         }
-        if reserved.is_none() && goes_alone(it, &miss, &l) {
+        if goes_alone(it, &miss, &l, head.as_ref()) {
             no_trials = true;
             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
             continue;
         }
-        no_trials |= it.overdue && !miss.is_empty() && miss.iter().all(Kind::is_mem);
+        // 自己放得下、只被排头借用的预留挡着的也算：不然一直有试跑在跑，它也等不到单独放行
+        no_trials |= it.overdue && miss.iter().all(Kind::is_mem) && (!miss.is_empty() || head.as_ref().is_some_and(|h| h.is_hold));
         if miss.contains(&Kind::DiskFull) {
             out.disk_full.insert(it.id.clone(), DiskGap { free_mb: sys.disk_free_mb, floor_mb: cap.disk_floor_mb });
         }
         // 自己不缺：只能是被排头挡住，报排头占着的、这一项也要的那几类
         let why: Vec<Kind> = match head_blocks {
-            Some((head, r)) if miss.is_empty() => {
-                out.blocked_by.insert(it.id.clone(), head.clone());
-                r.iter().filter(|k| touches(&n, &BTreeSet::from([(*k).clone()]))).cloned().collect()
+            Some(h) if miss.is_empty() => {
+                out.blocked_by.insert(it.id.clone(), h.id.clone());
+                h.keep.iter().filter(|k| touches(&n, &BTreeSet::from([(*k).clone()]))).cloned().collect()
             }
             _ => miss.iter().cloned().collect(),
         };
-        if reserved.is_none() {
-            let keep: BTreeSet<Kind> = miss.into_iter().filter(|k| *k != Kind::DiskFull).collect();
-            if !keep.is_empty() {
-                reserved = Some((it.id.clone(), keep));
-            }
-        }
+        kept = kept || head::keep_slot(it, &miss, &mut l);
+        l.hold_wants_mem |= matches!(it.demand, Demand::Hold(_)) && miss.iter().any(Kind::is_mem);
+        head = head.or_else(|| Head::of(it, miss));
         out.waiting_for.insert(it.id.clone(), why);
     }
     out
@@ -392,6 +388,10 @@ pub fn unschedulable(d: &Demand, cap: &Capacity) -> Option<String> {
 mod invariant_tests;
 #[cfg(test)]
 mod lane_tests;
+#[cfg(test)]
+mod past_hold_tests;
+#[cfg(test)]
+mod slot_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

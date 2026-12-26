@@ -320,3 +320,70 @@ mod trial_runs {
         assert!(plan(&s, &p, &Capacity::default(), &Limits::default()).admit.admitted.is_empty(), "试跑还在跑，排头不单独放行");
     }
 }
+
+/// 点名了设备 dev 的 aq run，在 `at` 提交。
+fn naming(id: &str, status: ExecStatus, at: i64, dev: &str) -> ExecView {
+    ExecView { argv: vec!["xcodebuild".into(), format!("id={dev}")], ..ex(id, status, at) }
+}
+
+#[test]
+fn av_leases_bounded_expired_hold_waits_only_for_commands_submitted_before() {
+    let (h, d) = held_with("h", DeviceType::IosSim);
+    let dev = d.device.clone().unwrap_or_default();
+    let at = |now, execs| Snapshot { execs, ..one(now, (h.clone(), d.clone())) };
+    let expired = [Action::Reclaim("h".into(), ReclaimReason::Expired)];
+    for st in [ExecStatus::Queued, ExecStatus::Running] {
+        let s = at(90 * MIN, vec![naming("e", st, 50 * MIN, &dev)]);
+        assert_eq!(actions(&s, &probes()), [Action::MarkUsed("h".into())], "{st:?}：到期前提交的还没跑完，先不收");
+    }
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Ok, 50 * MIN, &dev)]), &probes()), expired, "跑完就收");
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 60 * MIN, &dev)]), &probes()), expired, "到期后提交的不算");
+    assert_eq!(
+        actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 0, &dev)]), &probes()),
+        expired,
+        "借之前提交的是冲着上一组借用的"
+    );
+    let queued = |now| at(now, vec![naming("e", ExecStatus::Queued, 50 * MIN, &dev)]);
+    assert_eq!(actions(&queued(119 * MIN), &probes()), [Action::MarkUsed("h".into())]);
+    assert_eq!(actions(&queued(120 * MIN), &probes()), expired, "多等一小时还没排到就收，不然别人等这台设备、它又等别人时谁都动不了");
+    let running = at(150 * MIN, vec![naming("e", ExecStatus::Running, 50 * MIN, &dev)]);
+    assert_eq!(actions(&running, &probes()), [Action::MarkUsed("h".into())], "已经在跑的等到它结束或超时");
+    // runner 不在了：没人再对这条命令执行超时，不能让它一直占着设备
+    let mut p = probes();
+    p.runner_gone.insert("e".into(), true);
+    p.group_alive.insert("e".into(), true);
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Running, 50 * MIN, &dev)]), &p), expired);
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 50 * MIN, "other")]), &probes()), expired, "没点名这台的不算");
+    let mut p = probes();
+    p.owner_alive.insert("h".into(), false);
+    let s = at(90 * MIN, vec![naming("e", ExecStatus::Queued, 50 * MIN, &dev)]);
+    assert_eq!(actions(&s, &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)], "借用者退出照旧马上收");
+}
+
+#[test]
+fn running_build_keeps_its_slot_and_a_queued_one_waits_for_it() {
+    let mut s = Snapshot { execs: vec![ex("a", ExecStatus::Running, 1), ex("b", ExecStatus::Queued, 2)], ..Snapshot::default() };
+    s.slots = ["a", "b"].map(|id| (id.to_string(), "app".to_string())).into();
+    let r = plan(&s, &probes(), &Capacity::default(), &Limits::default()).admit;
+    assert_eq!(r.waiting_for["b"], [crate::admit::Kind::BuildSlot("app".into())]);
+    s.slots.remove("a");
+    let r = plan(&s, &probes(), &Capacity::default(), &Limits::default()).admit;
+    assert_eq!(r.admitted.len(), 1, "没记下的不挡别人，由 agb 自己排");
+}
+
+#[test]
+fn a_big_command_that_just_ended_lets_the_waiting_hold_go_first() {
+    let (mut h, _) = held_with("h", DeviceType::IosSim);
+    (h.status, h.acquired_at) = (HoldStatus::Waiting, None);
+    let at = |big_ended_at| Snapshot {
+        now_ms: 90 * MIN,
+        execs: vec![ex("e", ExecStatus::Queued, 50 * MIN)],
+        holds: vec![h.clone()],
+        big_ended_at,
+        ..Snapshot::default()
+    };
+    let mut p = probes();
+    p.sys.pressure = crate::admit::Pressure::Warn;
+    let n = |ended| plan(&at(ended), &p, &Capacity::default(), &Limits::default()).admit.admitted.len();
+    assert_eq!((n(Some(80 * MIN + 1)), n(Some(80 * MIN)), n(None)), (0, 1, 1));
+}

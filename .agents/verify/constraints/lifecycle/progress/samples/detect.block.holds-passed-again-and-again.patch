@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/admit/head.rs b/crates/aq-core/src/admit/head.rs
+--- a/crates/aq-core/src/admit/head.rs
++++ b/crates/aq-core/src/admit/head.rs
+@@ -46,7 +46,7 @@
+ /// 但前面有借用在等内存时，要等 aq 里连着一个门槛的时间没有非小任务在跑：这时压力还在，就不是 aq 自己的任务留下的，
+ /// 陪着等也没用；不到这个时间就放，执行会一条接一条地越过借用，把压力一直拖住（2026-12-26 模拟）。
+ pub(super) fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger, head: Option<&Head>) -> bool {
+-    let past_holds = head.is_none_or(|h| h.is_hold) && !(l.just_ended && l.hold_wants_mem);
++    let past_holds = head.is_none_or(|h| h.is_hold) && !(false && l.just_ended && l.hold_wants_mem);
+     matches!(it.demand, Demand::Exec(_)) && it.overdue && l.big == 0 && past_holds && miss.iter().all(Kind::is_mem)
+ }
+ 

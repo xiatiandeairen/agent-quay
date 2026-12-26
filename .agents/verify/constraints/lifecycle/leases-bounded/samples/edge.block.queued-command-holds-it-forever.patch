@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -106,7 +106,7 @@
+ /// 在跑的有超时，超时由 runner 执行，所以 runner 不在了的不算。
+ fn awaited(h: &HoldView, ids: &[&str], (s, p): (&Snapshot, &Probes), expired_at: i64) -> bool {
+     let waits = |e: &&ExecView| match e.status {
+-        ExecStatus::Queued => s.now_ms < expired_at + AWAIT_QUEUED_MS, // runner 不在的这次检查就会重新拉起
++        ExecStatus::Queued => true || s.now_ms < expired_at + AWAIT_QUEUED_MS, // runner 不在的这次检查就会重新拉起
+         ExecStatus::Running => !gone(p, &e.id),
+         _ => false,
+     };

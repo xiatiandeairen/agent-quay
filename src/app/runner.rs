@@ -153,7 +153,7 @@ fn finish(ctx: &Ctx, store: &mut Store, e: &ExecRow, o: &Outcome) -> AppResult<(
     }
     super::logs::enforce_total(ctx, store)?;
     super::sweep::locks(ctx, store)?;
-    super::sweep::trials(ctx, store)?;
+    super::sweep::marks(ctx, store)?;
     Ok(())
 }
 

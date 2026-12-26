@@ -1,7 +1,7 @@
 diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
 --- a/crates/aq-core/src/check.rs
 +++ b/crates/aq-core/src/check.rs
-@@ -182,7 +182,7 @@
+@@ -209,7 +209,7 @@
      let mut v: Vec<(i64, Item)> = vec![];
      for e in s.execs.iter().filter(|e| e.status == ExecStatus::Queued) {
          if let Some(r) = e.res {
@@ -9,4 +9,4 @@ diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
 +            let overdue = false && s.now_ms - e.submitted_at >= lim.alone_after_ms;
              let small = small(&r, e.est_s);
              let trial = trial::eligible(&r, small, e.est_s);
-             v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small, trial, overdue }));
+             let slot = s.slots.get(&e.id).cloned();

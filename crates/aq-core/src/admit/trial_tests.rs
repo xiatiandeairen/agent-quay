@@ -15,7 +15,14 @@ fn warn(avail: i64) -> SysSample {
 }
 /// 没跑过的命令：预计时长未知，可以试跑。
 fn unseen(id: &str, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy: false, mem_mb: mem }), small: false, trial: true, overdue: false }
+    Item {
+        id: id.into(),
+        demand: Demand::Exec(Resources { heavy: false, mem_mb: mem }),
+        small: false,
+        trial: true,
+        overdue: false,
+        slot: None,
+    }
 }
 /// 已知的重编译，不能试跑。
 fn build(id: &str, mem: i64) -> Item {
@@ -104,7 +111,7 @@ fn no_trial_starts_next_to_a_lone_command() {
 #[test]
 fn overdue_command_behind_a_waiting_hold_also_stops_trials() {
     let req = HoldRequest { devices: vec![], accounts: vec!["acc".into()], exclude: vec![], specs: vec![], for_s: None };
-    let hold = Item { id: "h".into(), demand: Demand::Hold(req), small: false, trial: false, overdue: false };
+    let hold = Item { id: "h".into(), demand: Demand::Hold(req), small: false, trial: false, overdue: false, slot: None };
     let mut l = on();
     l.accounts.insert("acc".into());
     l.big = 1;
@@ -173,4 +180,16 @@ proptest! {
         };
         prop_assert_eq!(run(true), run(false));
     }
+}
+
+#[test]
+fn overdue_command_kept_out_only_by_a_holds_reservation_also_stops_trials() {
+    // 借用要 6G、账面剩 5G；久等的 4G 自己放得下，只是被借用的预留挡着
+    let req = HoldRequest { devices: vec![DeviceType::IosSim; 2], accounts: vec![], exclude: vec![], specs: vec![], for_s: None };
+    let hold = || Item { id: "h".into(), demand: Demand::Hold(req.clone()), small: false, trial: false, overdue: false, slot: None };
+    let c = Capacity { mem_mb: 27_000, ..cap() };
+    let l = || Ledger { big: 1, mem_acct_mb: 22_000, trial: Some(Trial::default()), ..Ledger::default() };
+    let q = |overdue| [hold(), Item { overdue, trial: false, ..build("old", 4_000) }, unseen("a", 5_000)];
+    assert_eq!(got(&admit(&q(false), l(), &c, &sys(30_000))), [("a", Via::Trial)]);
+    assert!(admit(&q(true), l(), &c, &sys(30_000)).admitted.is_empty(), "试跑一直有在跑，久等的就轮不到单独放行");
 }

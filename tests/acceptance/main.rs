@@ -3,6 +3,7 @@
 mod android;
 mod browser;
 mod dbflow;
+mod depends;
 mod estimate;
 mod faults;
 mod fingerprint;

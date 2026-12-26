@@ -15,6 +15,8 @@ pub struct Dirs {
     pub holds: PathBuf,
     /// 靠试跑放行的执行，每条一个文件（文件名是执行 id；空的，实际用量超过 1G 后写进内容）。丢了只会按原估计全额记账。
     pub trials: PathBuf,
+    /// 经 agb 编译的执行各要用哪个编译槽，一条一个文件。
+    pub slots: PathBuf,
     pub logs: PathBuf,
     pub aq_log: PathBuf,
 }
@@ -51,6 +53,7 @@ impl Dirs {
             locks: state.join("locks"),
             holds: state.join("holds"),
             trials: state.join("trials"),
+            slots: state.join("slots"),
             logs: state.join("logs"),
             aq_log: state.join("aq.log"),
         }
@@ -58,7 +61,7 @@ impl Dirs {
 
     /// 建目录并确认可写；写不进去时报错并给出具体路径（沙箱需放行这个目录）。
     pub fn ensure(&self) -> Result<(), String> {
-        for d in [&self.state, &self.locks, &self.holds, &self.trials, &self.logs] {
+        for d in [&self.state, &self.locks, &self.holds, &self.trials, &self.slots, &self.logs] {
             fs::create_dir_all(d).map_err(|e| unwritable(d, &e))?;
         }
         let probe = self.state.join(".write-test");
@@ -75,6 +78,10 @@ impl Dirs {
     }
     pub fn trial_file(&self, exec_id: &str) -> PathBuf {
         self.trials.join(exec_id)
+    }
+    /// 这条执行要用的编译槽（内容是槽的标识）；没有就没有这个文件。
+    pub fn slot_file(&self, exec_id: &str) -> PathBuf {
+        self.slots.join(exec_id)
     }
     /// 这组借用里精简的模拟器，一行一个 udid；没有就没有这个文件。
     pub fn slim_file(&self, hold_id: &str) -> PathBuf {

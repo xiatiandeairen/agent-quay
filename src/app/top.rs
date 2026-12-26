@@ -152,6 +152,7 @@ fn kind_en(k: &Kind) -> String {
         Kind::ColdStart => "previous simulator boot".into(),
         Kind::SimSlots => "simulator limit".into(),
         Kind::DiskFull => "disk (needs cleanup)".into(),
+        Kind::BuildSlot(_) => "build slot".into(),
         Kind::Device(t) => t.to_string(),
         Kind::DeviceId(d) => d.clone(),
         Kind::Account(a) => format!("account {a}"),

@@ -19,7 +19,14 @@ pub struct Snapshot {
     pub submitting: Vec<String>,
     /// 试跑的记录；None 是开关关着。
     pub trial: Option<TrialRuns>,
+    /// 经 agb 编译的执行各要用哪个编译槽：执行 id → 槽的标识。没记下的不等槽，照常放行，由 agb 自己排。
+    pub slots: HashMap<String, String>,
+    /// 最近一条非小任务的结束时刻；没有借用在等时不查，为 None。
+    pub big_ended_at: Option<i64>,
 }
+
+/// 过了借期后，最多再等点名它的排队命令多久：1 小时。假设：12-19 到 12-26 开始过的 2220 条命令里，排队超过 1 小时的只有 4 条。
+const AWAIT_QUEUED_MS: i64 = 3600 * 1000;
 
 /// 试跑的记录（app 层在事务里读出）。
 #[derive(Debug, Clone, Default)]
@@ -94,13 +101,27 @@ fn named_by_run(s: &Snapshot, ids: &[&str]) -> bool {
     std::iter::once(s.submitting.as_slice()).chain(live).any(|argv| ids.iter().any(|id| crate::usage::argv_mentions(argv, id)))
 }
 
+/// 这组借用提出之后、到期之前提交的 aq run 点名了它的设备、还没结束：等它们跑完再收，不然排到时设备已经删了。
+/// 等得有尽头：到期后才提交的不算；还在排队的最多再等 1 小时（它可能正等着别人，别人又等这台设备）；
+/// 在跑的有超时，超时由 runner 执行，所以 runner 不在了的不算。
+fn awaited(h: &HoldView, ids: &[&str], (s, p): (&Snapshot, &Probes), expired_at: i64) -> bool {
+    let waits = |e: &&ExecView| match e.status {
+        ExecStatus::Queued => s.now_ms < expired_at + AWAIT_QUEUED_MS, // runner 不在的这次检查就会重新拉起
+        ExecStatus::Running => !gone(p, &e.id),
+        _ => false,
+    };
+    let mut during = s.execs.iter().filter(waits).filter(|e| (h.requested_at..expired_at).contains(&e.submitted_at));
+    during.any(|e| ids.iter().any(|id| crate::usage::argv_mentions(&e.argv, id)))
+}
+
 /// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个。
-fn reclaim_reason(h: &HoldView, s: &Snapshot, p: &Probes, lim: &Limits, used: bool) -> Option<ReclaimReason> {
+fn reclaim_reason(h: &HoldView, ids: &[&str], (s, p): (&Snapshot, &Probes), lim: &Limits, used: bool) -> Option<ReclaimReason> {
     if !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
         return Some(ReclaimReason::OwnerExit);
     }
     let acquired = h.acquired_at.unwrap_or(s.now_ms);
-    if s.now_ms - acquired >= h.request.hold_ms(lim.default_hold_ms) {
+    let expired_at = acquired + h.request.hold_ms(lim.default_hold_ms);
+    if s.now_ms >= expired_at && !awaited(h, ids, (s, p), expired_at) {
         return Some(ReclaimReason::Expired);
     }
     // 只有浏览器、桌面会话的借用探测不到使用，不按闲置收回
@@ -115,7 +136,7 @@ fn reclaim_holds(s: &Snapshot, p: &Probes, lim: &Limits, out: &mut Vec<Action>) 
             HoldStatus::Held => {
                 let ids: Vec<&str> = s.devices.iter().filter(|d| d.hold_id == h.id).filter_map(|d| d.device.as_deref()).collect();
                 let used = p.in_use.contains(&h.id) || named_by_run(s, &ids);
-                match reclaim_reason(h, s, p, lim, used) {
+                match reclaim_reason(h, &ids, (s, p), lim, used) {
                     Some(why) => out.push(Action::Reclaim(h.id.clone(), why)),
                     None if used => out.push(Action::MarkUsed(h.id.clone())),
                     None => {}
@@ -142,7 +163,7 @@ fn book_running(e: &ExecView, r: &Resources, used_mb: i64, big: bool, (s, p): (&
 }
 
 /// 当前占用：运行中的执行 + 已分配借用的设备和账号（本轮被收回的借用只释放账号和真机，模拟器删完前仍计内存）。
-fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledger {
+fn ledger((s, p): (&Snapshot, &Probes), actions: &[Action], cap: &Capacity, lim: &Limits) -> Ledger {
     let reclaimed: Vec<&str> = actions
         .iter()
         .filter_map(|a| match a {
@@ -153,7 +174,8 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
     let interrupted: Vec<&str> =
         actions.iter().filter_map(|a| if let Action::Interrupt(id) = a { Some(id.as_str()) } else { None }).collect();
     let trial = s.trial.as_ref().map(|t| Trial { largest_mb: t.largest_mb, ..Trial::default() });
-    let mut l = Ledger { trial, ..Ledger::default() };
+    let just_ended = s.big_ended_at.is_some_and(|t| s.now_ms - t < lim.alone_after_ms);
+    let mut l = Ledger { trial, just_ended, ..Ledger::default() };
     for e in s.execs.iter().filter(|e| e.status == ExecStatus::Running && !interrupted.contains(&e.id.as_str())) {
         if let Some(r) = &e.res {
             let used = p.group_mem_mb.get(&e.id).copied().unwrap_or(0);
@@ -163,6 +185,7 @@ fn ledger(s: &Snapshot, p: &Probes, actions: &[Action], cap: &Capacity) -> Ledge
             let booked = book_running(e, r, used, big, (s, p), &mut l);
             l.add_exec(&booked, used);
         }
+        l.slots.extend(s.slots.get(&e.id).cloned());
     }
     for d in &s.devices {
         let freed = reclaimed.contains(&d.hold_id.as_str());
@@ -189,7 +212,8 @@ fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
             let overdue = s.now_ms - e.submitted_at >= lim.alone_after_ms;
             let small = small(&r, e.est_s);
             let trial = trial::eligible(&r, small, e.est_s);
-            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small, trial, overdue }));
+            let slot = s.slots.get(&e.id).cloned();
+            v.push((e.submitted_at, Item { id: e.id.clone(), demand: Demand::Exec(r), small, trial, overdue, slot }));
         }
     }
     let allocated: Vec<&str> = s.devices.iter().map(|d| d.hold_id.as_str()).collect();
@@ -197,7 +221,7 @@ fn queue(s: &Snapshot, actions: &[Action], lim: &Limits) -> Vec<Item> {
         let respawn = actions.contains(&Action::RespawnHold(h.id.clone()));
         if respawn || !allocated.contains(&h.id.as_str()) {
             let demand = Demand::Hold(h.request.clone());
-            v.push((h.requested_at, Item { id: h.id.clone(), demand, small: false, trial: false, overdue: false }));
+            v.push((h.requested_at, Item { id: h.id.clone(), demand, small: false, trial: false, overdue: false, slot: None }));
         }
     }
     v.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
@@ -208,7 +232,7 @@ pub fn plan(s: &Snapshot, p: &Probes, cap: &Capacity, lim: &Limits) -> Plan {
     let mut actions = vec![];
     recover_execs(s, p, &mut actions);
     reclaim_holds(s, p, lim, &mut actions);
-    let l = ledger(s, p, &actions, cap);
+    let l = ledger((s, p), &actions, cap, lim);
     let admit = admit(&queue(s, &actions, lim), l, cap, &p.sys);
     Plan { actions, admit }
 }

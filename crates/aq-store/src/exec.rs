@@ -1,5 +1,6 @@
 //! executions 表的读写。每个改状态的函数都带上原状态条件，状态倒退由这里保证（DB 不拦，见 DB 用例约定）。
 
+use aq_core::admit::small;
 use aq_core::estimate::{MachineHistory, Sample};
 use aq_core::model::{ExecStatus, Resources};
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -101,6 +102,20 @@ pub fn active_execs(c: &Connection) -> Result<Vec<ExecRow>> {
         }
     }
     Ok(out)
+}
+
+/// 最近一条非小任务（见 [`small`]）的结束时刻；没开始过就结束的不算。
+pub fn big_ended_at(c: &Connection) -> Result<Option<i64>> {
+    let mut q = c.prepare_cached(&format!(
+        "SELECT {COLS} FROM executions WHERE finished_at IS NOT NULL AND started_at IS NOT NULL ORDER BY finished_at DESC LIMIT 200"
+    ))?;
+    for r in q.query_map([], from_row)? {
+        let r = r?;
+        if r.res.is_some_and(|res| !small(&res, r.est_s)) {
+            return Ok(r.finished_at);
+        }
+    }
+    Ok(None)
 }
 
 fn changed(n: usize, id: &str, what: &str) -> Result<bool> {

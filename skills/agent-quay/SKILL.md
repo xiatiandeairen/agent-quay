@@ -35,7 +35,7 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 1. `aq hold <设备类型>... [--account <账号名>]...`，设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`；要几台写几次。整组一次借到，或整组排队。要先编译的，编译拿到终态后再借，借期不被排队耗掉。
    - 要特定系统版本或机型时，在设备类型后写 `@版本:机型`，如 `ios-sim@26.2`（写法见 `aq hold --help`）。
    - 要用提醒事项、小组件、实时活动、Spotlight、HealthKit、WatchConnectivity、Siri 这类系统服务时，写 `ios-sim+stock`（可接 `@版本:机型`）：默认借到的可能是关了一批后台服务的精简模拟器。
-   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
+   - 预计用超过 1 小时：借时加 `--for <时长>`，按预计时长往长了写。借期到了即使在用也会收回、不能续借；只有借用期间用 `aq run` 提交、参数里写着这台设备 id 的命令，会等它跑完再收（到期 1 小时后还没排到的不再等）。借到后 `expires_in_s` 是剩余秒数，不够做完接下来的验证时，先 `aq release`，再带够长的 `--for` 重借。
    - `waiting`：`aq status <借用id> --wait <秒>` 等到 `held`。
    - 真机（`ios-device`、`android-device`）只借用户在 `~/.config/aq/config.toml` 的 `[ios-device]`、`[android-device]` 段 `ids` 里登记过、此刻连得上的（有线或同网无线都算）。没登记的手机可能是用户自用的，aq 不会借出；这个文件只由用户改，你不要改。
    - 要借某一台真机时写 `ios-device:<id>`、`android-device:<id>`（id 是 `ids` 里登记的），不写按配置顺序挑空闲的。那台被别人借着时 `waiting`，`waiting_for` 带 `device:<id>`；没登记的 `rejected unschedulable`，连不上的 `rejected device_unavailable`。
@@ -63,6 +63,7 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 | --- | --- |
 | `waiting_for` 含 `disk_full` | 磁盘低于底线：编译类重任务和新建模拟器在清理之前不会开始，轻任务照常跑。把 `message` 转告用户（还差多少 GB、需要清理磁盘）；不想等就 `aq cancel <id>`。不要绕过 aq 直接跑 |
 | `waiting_for` 含 `mem_pressure` | 机器内存吃紧，压力回落后自动开始；`mem_pressure_s` 是已持续的秒数。持续太久会带 `message`，照它处理：你不再用的借用先 `aq release`；aq 以外占内存大的进程列给用户，由用户决定关不关 |
+| `waiting_for` 含 `build_slot` | 同一个项目的 `agb` 编译一次只跑一条，排在前面的结束后自动开始，接着等即可 |
 | 带 `blocked_by` | 你要的资源被排在前面的 `<id>` 占着，它开始后就轮到你，接着等即可 |
 | `rejected` + `usage` | 写法不对（缺 `--`、设备类型拼错、id 不存在），改调用 |
 | `rejected` + `unschedulable` | 读 `message`：缺系统版本或镜像 → 把 message 里的安装命令告诉用户，用户同意后用 `aq run -- <安装命令>` 安装，装好再借；版本和机型配不上 → 按 message 换机型或版本重借；其余（超过本机物理内存、真机比登记的多）等不到，告诉用户 |

@@ -1,4 +1,4 @@
-constraint: 借出去的设备和账号一定会还回来：借用者退出（进程号对上但启动时间不同也算退出）、设备闲置到阈值、借期到了、runner 崩溃后对账，任一发生就收回借用并删掉它建的设备；每次执行都有超时，超时连同整个进程组结束
+constraint: 借出去的设备和账号一定会还回来：借用者退出（进程号对上但启动时间不同也算退出）、设备闲置到阈值、借期到了、runner 崩溃后对账，任一发生就收回借用并删掉它建的设备；借期到时，借用期间经 aq run 提交、点名了这组设备的命令还没结束，就等这几条跑完再收（到期后提交的、runner 已不在没人执行超时的不算，还在排队的最多再等 1 小时，所以等得有尽头）；每次执行都有超时，超时连同整个进程组结束
 why: 已删的 docs/design.md §1.4 不变量 3（「借用者退出后，它占的资源会被自动收回」）。agent 会话常常不还就退出、或者忘了还；收不回来的模拟器和账号会一直占着内存和名额，后面的任务永远排不上（2026-11-25 demo-reel 留下的 2 台开了 12 天）
 type: test
 tests:
@@ -14,6 +14,10 @@ tests:
 - av_leases_bounded_kill_runner_and_command_then_interrupted_and_reclaimed
 - av_leases_bounded_timeout_kills_whole_group
 - av_leases_bounded_pid_reused_with_other_start_time_reclaims
+- av_leases_bounded_expired_hold_waits_only_for_commands_submitted_before
+- av_leases_bounded_expired_hold_is_kept_until_the_command_waiting_for_it_ends
 update_when: 收回的触发条件改了（例如借期可以续、闲置改成别的判法），或超时机制改了
 gaps:
+- 到期后多等的这段时间里，别人等的同一个账号或真机也跟着等
+- 非默认账本借的设备：默认账本对账时只看到期时间，不知道那边还有命令在等，到期照样删
 - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

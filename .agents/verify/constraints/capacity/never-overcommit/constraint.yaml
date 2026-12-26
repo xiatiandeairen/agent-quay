@@ -5,6 +5,7 @@ tests:
 - av_never_overcommit_admission_never_overcommits
 update_when: 放行规则换了口径（例如单独放行改成别的兜底、名额改成运行中也严格守住），或 Capacity、Ledger 的字段改了含义
 gaps:
+- 单独放行的如果是小任务（记账 ≤ 1G），同一轮可以不止一条：等满门槛的小任务会一起放行
 - 试跑的执行实际用量超过 1G 后恢复全额，这时账面可以暂时超过容量：只管放行那一刻，和重任务名额一样
 - 跑起来才被改记成重任务的执行，可以让运行中的重任务暂时超过名额：按定稿只管放行那一刻
 - 用 .cargo/config.toml 换掉 cargo 的测试 runner、伪造 `test … ok` 行：检查不防

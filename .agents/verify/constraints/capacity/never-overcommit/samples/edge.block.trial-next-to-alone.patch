@@ -2,10 +2,10 @@ expect-output: lone
 diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 --- a/crates/aq-core/src/admit.rs
 +++ b/crates/aq-core/src/admit.rs
-@@ -333,7 +333,6 @@
+@@ -329,7 +329,6 @@
              continue;
          }
-         if reserved.is_none() && goes_alone(it, &miss, &l) {
+         if goes_alone(it, &miss, &l, head.as_ref()) {
 -            no_trials = true;
              admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
              continue;
