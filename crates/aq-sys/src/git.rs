@@ -110,10 +110,4 @@ impl Git for RealGit {
         let top = PathBuf::from(top);
         Ok(Some(RepoInfo { common_dir: abs(dir, common).to_string_lossy().into_owned(), fingerprint: fingerprint(&cx, &top).ok() }))
     }
-
-    fn origin(&self, cwd: &str) -> Option<String> {
-        let cx = Ctx { deadline: Instant::now() + self.budget };
-        let url = cx.git(Path::new(cwd), &["config", "--get", "remote.origin.url"]).ok()?;
-        Some(url.trim_end_matches('\n').to_string()).filter(|u| !u.is_empty())
-    }
 }

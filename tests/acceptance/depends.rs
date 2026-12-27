@@ -24,11 +24,22 @@ fn av_progress_overdue_exec_runs_past_a_hold_waiting_for_memory() {
     assert_eq!(e.aq(&["status", &h.id()]).status(), "waiting", "借用自己照旧等内存");
 }
 
-/// 假 agb：在最后一个参数说的文件出现前一直占着，像真的 agb 那样整个运行期间不放槽。
+/// 答 `agb slots for …` 的一段：origin 相同就是同一个槽，没有 origin 时看 git common dir，和真的一样。
+const ONE_SLOT_PER_PROJECT: &str =
+    "(git config --get remote.origin.url || git rev-parse --path-format=absolute --git-common-dir) | cksum | sed 's/ /-/'";
+
 fn fake_agb(e: &Env) -> String {
+    fake_agb_answering(e, ONE_SLOT_PER_PROJECT)
+}
+
+/// 假 agb：问槽时跑 `answer`；编译时在最后一个参数说的文件出现前一直占着，像真的那样整个运行期间不放槽。
+fn fake_agb_answering(e: &Env, answer: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let p = e.path("agb");
-    std::fs::write(&p, "#!/bin/sh\nfor f; do :; done\nwhile [ ! -e \"$f\" ]; do sleep 0.1; done\n").unwrap();
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1 $2\" = 'slots for' ]; then {answer}; exit; fi\nfor f; do :; done\nwhile [ ! -e \"$f\" ]; do sleep 0.1; done\n"
+    );
+    std::fs::write(&p, script).unwrap();
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
     p.display().to_string()
 }
@@ -79,6 +90,53 @@ fn clones_with_the_same_origin_share_a_slot() {
     assert!(!kept.contains("token") && !kept.contains("example"), "地址里可能有令牌，不写进状态目录：{kept}");
     std::fs::write(e.path("go"), "").unwrap();
     assert_eq!(e.aq(&["status", &ids[0], &ids[1], "--wait", "20"]).code, 0);
+}
+
+/// 同一个仓库里连着提交两条一样的编译，返回两条都开始了没有。
+fn both_start(e: &Env, agb: &str) -> bool {
+    let app = e.work().join("app");
+    git_repo(&app);
+    let go = e.path("go").display().to_string();
+    let ids = [0, 1].map(|_| e.aq_in(&app, &["run", "--wait", "0", "--", agb, "cargo", "build", &go]).id());
+    let both = until(5, || ids.iter().all(|id| e.aq(&["status", id]).status() == "running"));
+    std::fs::write(e.path("go"), "").unwrap();
+    assert_eq!(e.aq(&["status", &ids[0], &ids[1], "--wait", "20"]).code, 0);
+    both
+}
+
+#[test]
+fn agb_decides_which_commands_need_a_slot() {
+    let e = Env::new();
+    let agb = fake_agb_answering(&e, "echo \"$3 $4 $PWD\" >> \"$0.asked\"");
+    assert!(both_start(&e, &agb), "agb 说不占槽，就不等");
+    let asked = std::fs::read_to_string(e.path("agb.asked")).unwrap();
+    assert_eq!(asked.lines().count(), 2, "提交时问一次：{asked}");
+    assert!(asked.lines().all(|l| l.starts_with("cargo build ") && l.ends_with("/app")), "在提交的目录里问：{asked}");
+}
+
+#[test]
+fn an_agb_that_cannot_answer_queues_its_builds_itself() {
+    let e = Env::new();
+    let agb = fake_agb_answering(&e, "echo 'agb: usage: agb xcodebuild' >&2; exit 64");
+    assert!(both_start(&e, &agb), "太旧的 agb：照常放行，由它自己排");
+    assert!(e.aq_log().contains("its build slot is unknown (agb exited with 64)"), "{}", e.aq_log());
+}
+
+#[test]
+fn works_the_same_without_agb_installed() {
+    let e = Env::new();
+    let aq_dir = Path::new(AQ).parent().unwrap().display().to_string();
+    e.env("PATH", &format!("{aq_dir}:{}:/usr/bin:/bin:/usr/sbin:/sbin", support_dir().display()));
+    let app = e.work().join("app");
+    git_repo(&app);
+    assert_eq!(e.aq_in(&app, &["run", "--", "sh", "-c", "command -v agb"]).status(), "failed", "这个环境里确实没有 agb");
+    let ids = [0, 1].map(|_| e.aq_in(&app, &["run", "--wait", "0", "--", "fake-task", "--secs", "3"]).id());
+    assert!(until(5, || ids.iter().all(|id| e.aq(&["status", id]).status() == "running")), "同一个仓库的两条命令照常一起跑");
+    assert_eq!(e.aq(&["status", &ids[0], &ids[1], "--wait", "20"]).code, 0);
+    assert_eq!(e.aq(&["hold", "ios-sim"]).status(), "held", "照常借设备");
+    assert!(!e.aq_log().contains("build slot"), "不是 agb 的命令，不会去找它：{}", e.aq_log());
+    let r = e.aq_in(&app, &["run", "--", "agb", "cargo", "build"]);
+    assert_eq!((r.status(), r.one()["exit_code"].as_i64()), ("failed", Some(127)), "只有写了 agb 的命令失败，和直接敲一样：{}", r.stdout);
 }
 
 #[test]
