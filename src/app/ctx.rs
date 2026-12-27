@@ -133,9 +133,34 @@ impl Ctx {
         self.procs.ancestors(ppid).into_iter().find(|(_, name, _)| *name == v.argv0)
     }
 
-    /// 借用结束：删掉 .used（闲置起点，只有 aq 自己读写）。
+    /// 借用结束：删掉 .used（闲置起点）和 .slim（哪几台是精简的），都只有 aq 自己读写。
     pub fn clear_hold_files(&self, id: &str) {
         let _ = std::fs::remove_file(self.dirs.used_file(id)); // 文件不在就算已删
+        let _ = std::fs::remove_file(self.dirs.slim_file(id)); // 多半本来就没有
+    }
+
+    /// 记下这台是精简的，在变成 held 之前写好：借用方看到 held 时就要知道。记不下就不能借出这台。
+    /// 放在文件里不进账本：账本加一列会让旧账本整个清空，历史实测全丢。
+    /// 一台一行往后加，写坏了也不影响前面几台的记录。
+    pub fn mark_slim(&self, id: &str, udid: &str) -> Result<(), String> {
+        use std::io::Write;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(self.dirs.slim_file(id));
+        file.and_then(|mut f| f.write_all(format!("{udid}\n").as_bytes())).map_err(|e| format!("cannot record that {udid} is slim: {e}"))
+    }
+
+    pub fn slim_devices(&self, id: &str) -> Vec<String> {
+        std::fs::read_to_string(self.dirs.slim_file(id)).map(|s| s.lines().map(String::from).collect()).unwrap_or_default()
+    }
+
+    /// 记下这条执行是不是靠试跑放行的，在它变成运行中的同一事务里、提交前写好。
+    /// 不是试跑的要删掉旧记录（上次写完还没提交就崩溃会留下），不然会按 1G 少记。写失败按原估计全额记账，偏保守。
+    pub fn mark_trial(&self, id: &str, on_trial: bool) {
+        let f = self.dirs.trial_file(id);
+        if !on_trial {
+            let _ = std::fs::remove_file(f); // 多半本来就没有
+        } else if let Err(e) = std::fs::write(f, b"") {
+            self.log_note(id, &format!("cannot record the trial ({e}); booked at the full estimate"));
+        }
     }
 
     pub fn now(&self) -> i64 {
@@ -143,7 +168,7 @@ impl Ctx {
     }
 
     pub fn sim(&self) -> SimCtl {
-        SimCtl::from_env(&self.config.ios_sim_model)
+        SimCtl::from_env(&self.config.ios_sim_model, self.config.slim_sims)
     }
 
     pub fn emu(&self) -> aq_sys::emu::Emulator {

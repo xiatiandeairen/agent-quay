@@ -1,12 +1,12 @@
-diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
---- a/crates/aq-core/src/admit.rs
-+++ b/crates/aq-core/src/admit.rs
-@@ -343,7 +343,7 @@
-             _ => miss.iter().cloned().collect(),
-         };
-         let only_disk = miss.iter().all(|k| *k == Kind::DiskFull);
--        alone &= only_disk || lets_alone_pass(it, &miss);
-+        alone &= only_disk;
-         if reserved.is_none() {
-             let keep: BTreeSet<Kind> = miss.into_iter().filter(|k| *k != Kind::DiskFull).collect();
-             if !keep.is_empty() {
+diff --git a/crates/aq-core/src/admit/head.rs b/crates/aq-core/src/admit/head.rs
+--- a/crates/aq-core/src/admit/head.rs
++++ b/crates/aq-core/src/admit/head.rs
+@@ -16,7 +16,7 @@ pub(super) struct Head {
+ impl Head {
+     /// 这一项放不下时该不该当排头；什么都不用留的不占位置，由下一个放不下的接手。
+     pub fn of(it: &Item, miss: BTreeSet<Kind>) -> Option<Head> {
+-        let lets_pass = matches!(it.demand, Demand::Hold(_)) || (it.named && miss.contains(&Kind::DiskFull));
++        let lets_pass = matches!(it.demand, Demand::Hold(_)) && !it.named;
+         let keep = keep_for(miss);
+         (!keep.is_empty()).then(|| Head { id: it.id.clone(), keep, lets_pass })
+     }

@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -121,7 +121,7 @@
+     }
+     let acquired = h.acquired_at.unwrap_or(s.now_ms);
+     let expired_at = acquired + h.request.hold_ms(lim.default_hold_ms);
+-    if s.now_ms >= expired_at && !awaited(h, ids, (s, p), expired_at) {
++    if s.now_ms >= expired_at {
+         return Some(ReclaimReason::Expired);
+     }
+     // 只有浏览器、桌面会话的借用探测不到使用，不按闲置收回

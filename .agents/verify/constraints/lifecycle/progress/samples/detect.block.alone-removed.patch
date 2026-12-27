@@ -1,12 +1,12 @@
 diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 --- a/crates/aq-core/src/admit.rs
 +++ b/crates/aq-core/src/admit.rs
-@@ -327,7 +327,7 @@
-             admit_one(&mut out, &mut l, cap, it, &n, picked, via);
+@@ -328,7 +328,7 @@
+             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Trial);
              continue;
          }
--        if alone && goes_alone(it, &miss, &l) {
-+        if false && alone && goes_alone(it, &miss, &l) {
+-        if !behind_named && goes_alone(it, &miss, &l, head.as_ref()) {
++        if false && !behind_named && goes_alone(it, &miss, &l, head.as_ref()) {
+             no_trials = true;
              admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
              continue;
-         }

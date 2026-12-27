@@ -17,6 +17,10 @@ pub struct Config {
     pub android_avd: String,
     /// aq 启动的命令、Android 模拟器、浏览器会话的 nice 值：0～20，默认 10，0 不降。
     pub nice: i32,
+    /// 分不出大小的命令被内存挡住时先跑起来看实际用量，大命令错开起步（`aq_core::admit::trial`）。默认关。
+    pub trial_runs: bool,
+    /// 借出的 iOS 模拟器关掉一批后台服务，少占内存（`aq_sys::sim::slim`）。默认关。
+    pub slim_sims: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -27,6 +31,8 @@ struct Raw {
     disk_floor: Option<String>,
     sim_slots: Option<i64>,
     nice: Option<i64>,
+    trial_runs: Option<bool>,
+    slim_sims: Option<bool>,
     #[serde(rename = "ios-sim")]
     ios_sim: Option<Sim>,
     #[serde(rename = "android-emu")]
@@ -126,6 +132,8 @@ impl Config {
             ios_sim_model: sim_model.unwrap_or_else(|| "iPhone 17 Pro".into()),
             android_avd: avd.unwrap_or_else(|| "Pixel_8_API_35".into()),
             nice: nice as i32,
+            trial_runs: raw.trial_runs.unwrap_or(false),
+            slim_sims: raw.slim_sims.unwrap_or(false),
         })
     }
 }

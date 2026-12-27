@@ -214,6 +214,7 @@ impl Env {
             .env("XDG_STATE_HOME", self.path("st"))
             .env("AQ_SIMCTL", support_dir().join("fake-simctl"))
             .env("FAKE_SIM_DIR", self.path("sim"))
+            .env("AQ_SIM_ROOT", self.path("simroot"))
             .env("AQ_EMULATOR", support_dir().join("fake-emulator"))
             .env("AQ_ADB", support_dir().join("fake-adb"))
             .env("AQ_AVDMANAGER", support_dir().join("fake-avdmanager"))

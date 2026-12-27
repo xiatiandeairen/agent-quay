@@ -1,5 +1,6 @@
-//! 设备参数 `<类型>[@<版本>][:<机型>]`：模拟器可以指定系统版本和机型，不写的取默认（iOS 最新版本、配置机型；Android 配置 AVD 的镜像和机型）。
+//! 设备参数 `<类型>[+stock][@<版本>][:<机型>]`：模拟器可以指定系统版本和机型，不写的取默认（iOS 最新版本、配置机型；Android 配置 AVD 的镜像和机型）。
 //! aq 只把写的和默认的组合起来，组合不了就在提交时拒绝，由调用方决定换什么。
+//! `ios-sim+stock` 要系统服务齐全的模拟器：配置 `slim_sims` 开着时默认给关掉一批后台服务的（`aq-sys` 的 `sim::slim`）。
 //! 真机写 `<类型>:<设备 id>` 指定借哪一台，不写的按配置顺序挑空闲的。
 
 use serde::{Deserialize, Serialize};
@@ -17,11 +18,14 @@ pub struct DeviceSpec {
     /// 真机指定借哪一台（配置 `ids` 里的 id）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// iOS 模拟器：要系统服务齐全的，不要精简的。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock: bool,
 }
 
 impl DeviceSpec {
     pub fn is_default(&self) -> bool {
-        self.version.is_none() && self.model.is_none() && self.id.is_none()
+        self.version.is_none() && self.model.is_none() && self.id.is_none() && !self.stock
     }
 }
 
@@ -49,11 +53,15 @@ pub fn parse_device(arg: &str) -> Result<(DeviceType, DeviceSpec), String> {
     };
     let mut parts = head.split('@');
     let ty = parts.next().unwrap_or_default();
+    let (ty, stock) = ty.strip_suffix("+stock").map_or((ty, false), |t| (t, true));
     let version = parts.next();
     if parts.next().is_some() {
         return Err(format!("more than one @ in {arg}; name one device per argument, e.g. ios-sim@26.2 ios-sim@27.2"));
     }
     let t = DeviceType::parse(ty).ok_or_else(|| format!("unknown device type: {ty} ({TYPES})"))?;
+    if stock && t != DeviceType::IosSim {
+        return Err(format!("{t} does not take +stock; only ios-sim does"));
+    }
     if !t.is_virtual() {
         return real_device(t, arg, version, model);
     }
@@ -71,7 +79,7 @@ pub fn parse_device(arg: &str) -> Result<(DeviceType, DeviceSpec), String> {
     if model.is_some_and(|m| m.trim().is_empty()) {
         return Err(format!("empty model in {arg}; write it like {}", example(t)));
     }
-    Ok((t, DeviceSpec { version: version.map(String::from), model: model.map(|m| m.trim().to_string()), id: None }))
+    Ok((t, DeviceSpec { version: version.map(String::from), model: model.map(|m| m.trim().to_string()), id: None, stock }))
 }
 
 /// 真机：不收版本；`:<id>` 指定借哪一台。
@@ -133,7 +141,22 @@ mod tests {
     }
 
     #[test]
+    fn stock_goes_right_after_ios_sim_only() {
+        let stock = |s: &str| parse_device(s).map(|(t, sp)| (t, sp.stock)).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(stock("ios-sim"), (DeviceType::IosSim, false));
+        assert_eq!(stock("ios-sim+stock"), (DeviceType::IosSim, true));
+        assert_eq!(ok("ios-sim+stock@26.2:iPhone 16 Pro"), (DeviceType::IosSim, v("26.2"), v("iPhone 16 Pro")));
+        assert_eq!(stock("ios-sim+stock@26.2:iPhone 16 Pro"), (DeviceType::IosSim, true));
+        let err = |s: &str| parse_device(s).err().unwrap_or_else(|| panic!("{s} should fail"));
+        assert!(err("android-emu+stock").contains("only ios-sim does"));
+        assert!(err("ios-device+stock:x").contains("only ios-sim does"));
+        assert!(err("ios-sim+slim").contains("unknown device type"));
+        assert!(err("ios-sim@26.2+stock").contains("not a number"));
+    }
+
+    #[test]
     fn default_spec_is_not_serialized() {
         assert_eq!(serde_json::to_string(&DeviceSpec::default()).unwrap_or_default(), "{}");
+        assert!(!DeviceSpec { stock: true, ..DeviceSpec::default() }.is_default(), "要完整的必须记进账本");
     }
 }

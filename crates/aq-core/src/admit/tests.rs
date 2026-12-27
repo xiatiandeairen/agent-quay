@@ -7,12 +7,20 @@ fn sys() -> SysSample {
     SysSample { mem_total_mb: 36_000, mem_avail_mb: 30_000, disk_total_mb: 1_000_000, disk_free_mb: 500_000, ..SysSample::default() }
 }
 fn ex(id: &str, heavy: bool, mem: i64) -> Item {
-    Item { id: id.into(), demand: Demand::Exec(Resources { heavy, mem_mb: mem }), small: false, overdue: false, named: false }
+    Item {
+        id: id.into(),
+        demand: Demand::Exec(Resources { heavy, mem_mb: mem }),
+        small: false,
+        trial: false,
+        overdue: false,
+        slot: None,
+        named: false,
+    }
 }
 fn hold(id: &str, devices: Vec<DeviceType>, accounts: &[&str]) -> Item {
     let accounts = accounts.iter().map(|s| s.to_string()).collect();
     let demand = Demand::Hold(HoldRequest { devices, accounts, exclude: vec![], specs: vec![], for_s: None });
-    Item { id: id.into(), demand, small: false, overdue: false, named: false }
+    Item { id: id.into(), demand, small: false, trial: false, overdue: false, slot: None, named: false }
 }
 fn ids(r: &AdmitResult) -> Vec<&str> {
     r.admitted.iter().map(|a| a.id.as_str()).collect()
@@ -298,7 +306,7 @@ fn named_phone(id: &str, phone: &str) -> Item {
         specs: vec![spec],
         for_s: None,
     });
-    Item { id: id.into(), demand, small: false, overdue: false, named: false }
+    Item { id: id.into(), demand, small: false, trial: false, overdue: false, slot: None, named: false }
 }
 
 #[test]
@@ -328,7 +336,7 @@ fn named_phone_wins_over_unnamed_in_the_same_request() {
         for_s: None,
     };
     let r = admit(
-        &[Item { id: "h".into(), demand: Demand::Hold(req), small: false, overdue: false, named: false }],
+        &[Item { id: "h".into(), demand: Demand::Hold(req), small: false, trial: false, overdue: false, slot: None, named: false }],
         Ledger::default(),
         &c,
         &sys(),

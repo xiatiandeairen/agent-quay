@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{DeviceType, HoldRequest, ProcId, Resources};
 
-fn ex(id: &str, status: ExecStatus, at: i64) -> ExecView {
+pub(super) fn ex(id: &str, status: ExecStatus, at: i64) -> ExecView {
     ExecView {
         id: id.into(),
         status,
@@ -15,7 +15,7 @@ fn ex(id: &str, status: ExecStatus, at: i64) -> ExecView {
         first_at: None,
     }
 }
-fn hold(id: &str, status: HoldStatus, devices: Vec<DeviceType>) -> HoldView {
+pub(super) fn hold(id: &str, status: HoldStatus, devices: Vec<DeviceType>) -> HoldView {
     HoldView {
         id: id.into(),
         status,
@@ -26,7 +26,7 @@ fn hold(id: &str, status: HoldStatus, devices: Vec<DeviceType>) -> HoldView {
         first_at: None,
     }
 }
-fn probes() -> Probes {
+pub(super) fn probes() -> Probes {
     Probes {
         sys: SysSample {
             mem_total_mb: 36_000,
@@ -248,69 +248,144 @@ fn allocated_waiting_hold_counts_sim_memory_not_requeued() {
     assert!(pl.admit.admitted.is_empty());
 }
 
-/// 排队的重任务：内存够不够由 mem_mb 定。
-fn queued(id: &str, at: i64, mem_mb: i64, first_at: Option<i64>) -> ExecView {
-    ExecView { res: Some(Resources { heavy: true, mem_mb }), first_at, ..ex(id, ExecStatus::Queued, at) }
+mod trial_runs {
+    use super::*;
+    use crate::admit::trial::TRIAL_MS;
+    use crate::admit::{Pressure, Via};
+
+    const NOW: i64 = 1_000_000;
+
+    fn light(id: &str, status: ExecStatus, started_at: Option<i64>, est_s: Option<i64>) -> ExecView {
+        let res = Some(Resources { heavy: false, mem_mb: 5_000 });
+        ExecView { res, est_s, started_at, ..ex(id, status, NOW - 60_000) }
+    }
+    fn go(marked: bool, started_at: i64, used_mb: i64) -> Option<Via> {
+        let execs = vec![light("t", ExecStatus::Running, Some(started_at), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let ids = if marked { HashSet::from(["t".to_string()]) } else { HashSet::new() };
+        let s = Snapshot { now_ms: NOW, execs, trial: Some(TrialRuns { ids, ..TrialRuns::default() }), ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), used_mb);
+        // 容量 5.5G：t 按 1G 记时还放得下一条试跑，按 5G 全额再加 1G 就超了
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        plan(&s, &p, &cap, &Limits::default()).admit.admitted.first().map(|a| a.via)
+    }
+
+    #[test]
+    fn slot_frees_after_the_trial_window() {
+        assert_eq!(go(true, NOW - TRIAL_MS + 1, 100), None, "名额还占着");
+        assert_eq!(go(true, NOW - TRIAL_MS, 100), Some(Via::Trial));
+    }
+
+    #[test]
+    fn using_over_1g_or_a_lost_record_books_the_full_estimate() {
+        assert_eq!(go(true, NOW - TRIAL_MS, 2_000), None, "实际超过 1G 恢复全额");
+        assert_eq!(go(false, NOW - TRIAL_MS, 100), None, "记录丢了按原估计全额记账");
+    }
+
+    #[test]
+    fn a_trial_that_once_outgrew_1g_stays_at_the_full_estimate() {
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let ids = HashSet::from(["t".to_string()]);
+        let trial = Some(TrialRuns { outgrown: ids.clone(), ids, largest_mb: 0 });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        assert!(plan(&s, &p, &cap, &Limits::default()).admit.admitted.is_empty());
+    }
+
+    #[test]
+    fn a_trial_whose_runner_is_gone_books_the_full_estimate() {
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), light("q", ExecStatus::Queued, None, None)];
+        let trial = Some(TrialRuns { ids: HashSet::from(["t".to_string()]), ..TrialRuns::default() });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        p.runner_gone.insert("t".into(), true);
+        p.group_alive.insert("t".into(), true);
+        let cap = Capacity { mem_mb: 5_500, physical_mem_mb: 36_000, ..Capacity::default() };
+        assert!(plan(&s, &p, &cap, &Limits::default()).admit.admitted.is_empty());
+    }
+
+    #[test]
+    fn a_trial_still_counts_as_a_big_task() {
+        let head = ExecView { submitted_at: 0, ..ex("head", ExecStatus::Queued, 0) };
+        let execs = vec![light("t", ExecStatus::Running, Some(NOW - TRIAL_MS), Some(5)), head];
+        let trial = Some(TrialRuns { ids: HashSet::from(["t".to_string()]), ..TrialRuns::default() });
+        let s = Snapshot { now_ms: NOW, execs, trial, ..Snapshot::default() };
+        let mut p = probes();
+        p.sys.pressure = Pressure::Warn;
+        p.group_mem_mb.insert("t".into(), 100);
+        assert!(plan(&s, &p, &Capacity::default(), &Limits::default()).admit.admitted.is_empty(), "试跑还在跑，排头不单独放行");
+    }
 }
 
-fn admitted(s: &Snapshot, p: &Probes, cap: &Capacity) -> Vec<String> {
-    plan(s, p, cap, &Limits::default()).admit.admitted.into_iter().map(|a| a.id).collect()
+/// 点名了设备 dev 的 aq run，在 `at` 提交。
+fn naming(id: &str, status: ExecStatus, at: i64, dev: &str) -> ExecView {
+    ExecView { argv: vec!["xcodebuild".into(), format!("id={dev}")], ..ex(id, status, at) }
 }
 
 #[test]
-fn av_first_named_takes_the_next_slot_within_capacity() {
-    let cap = Capacity { heavy_slots: 1, ..Capacity::default() };
-    let s = Snapshot {
-        execs: vec![queued("a", 1, 100, None), queued("b", 2, 100, Some(9)), queued("c", 3, 100, Some(8))],
-        ..Snapshot::default()
-    };
-    assert_eq!(admitted(&s, &probes(), &cap), ["b"], "点名的先走，名额还是只有一个");
-}
-
-#[test]
-fn av_first_named_blocks_only_who_needs_the_same() {
-    let cap = Capacity { mem_mb: 1000, ..Capacity::default() };
-    let mut phone = hold("h", HoldStatus::Waiting, vec![DeviceType::Browser]);
-    phone.request.devices = vec![];
-    let run = ExecView { res: Some(Resources { heavy: true, mem_mb: 900 }), ..ex("r", ExecStatus::Running, 0) };
-    let s =
-        Snapshot { execs: vec![run, queued("big", 5, 500, Some(9)), queued("a", 1, 100, None)], holds: vec![phone], ..Snapshot::default() };
-    assert_eq!(admitted(&s, &probes(), &cap), ["h"], "只要账号的借用不等内存，照常拿到；要内存的排在点名的后面");
-}
-
-#[test]
-fn av_first_everyone_still_gets_a_turn_under_pressure() {
-    let lim = Limits::default();
+fn av_leases_bounded_expired_hold_waits_only_for_commands_submitted_before() {
+    let (h, d) = held_with("h", DeviceType::IosSim);
+    let dev = d.device.clone().unwrap_or_default();
+    let at = |now, execs| Snapshot { execs, ..one(now, (h.clone(), d.clone())) };
+    let expired = [Action::Reclaim("h".into(), ReclaimReason::Expired)];
+    for st in [ExecStatus::Queued, ExecStatus::Running] {
+        let s = at(90 * MIN, vec![naming("e", st, 50 * MIN, &dev)]);
+        assert_eq!(actions(&s, &probes()), [Action::MarkUsed("h".into())], "{st:?}：到期前提交的还没跑完，先不收");
+    }
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Ok, 50 * MIN, &dev)]), &probes()), expired, "跑完就收");
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 60 * MIN, &dev)]), &probes()), expired, "到期后提交的不算");
+    assert_eq!(
+        actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 0, &dev)]), &probes()),
+        expired,
+        "借之前提交的是冲着上一组借用的"
+    );
+    let queued = |now| at(now, vec![naming("e", ExecStatus::Queued, 50 * MIN, &dev)]);
+    assert_eq!(actions(&queued(119 * MIN), &probes()), [Action::MarkUsed("h".into())]);
+    assert_eq!(actions(&queued(120 * MIN), &probes()), expired, "多等一小时还没排到就收，不然别人等这台设备、它又等别人时谁都动不了");
+    let running = at(150 * MIN, vec![naming("e", ExecStatus::Running, 50 * MIN, &dev)]);
+    assert_eq!(actions(&running, &probes()), [Action::MarkUsed("h".into())], "已经在跑的等到它结束或超时");
+    // runner 不在了：没人再对这条命令执行超时，不能让它一直占着设备
     let mut p = probes();
-    p.sys.pressure = crate::admit::Pressure::Critical;
-    let mut s = Snapshot {
-        now_ms: lim.alone_after_ms + 2,
-        execs: vec![queued("old", 1, 2000, None), queued("named", lim.alone_after_ms, 2000, Some(9))],
-        ..Snapshot::default()
-    };
-    let cap = Capacity::default();
-    assert!(admitted(&s, &p, &cap).is_empty(), "点名的不因为插队就免等门槛");
-    s.now_ms = 2 * lim.alone_after_ms;
-    assert_eq!(admitted(&s, &p, &cap), ["named"], "等满门槛单独放行，一次一条");
-    s.execs.pop();
-    assert_eq!(admitted(&s, &p, &cap), ["old"], "点名的走了，轮到等得最久的");
+    p.runner_gone.insert("e".into(), true);
+    p.group_alive.insert("e".into(), true);
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Running, 50 * MIN, &dev)]), &p), expired);
+    assert_eq!(actions(&at(90 * MIN, vec![naming("e", ExecStatus::Queued, 50 * MIN, "other")]), &probes()), expired, "没点名这台的不算");
+    let mut p = probes();
+    p.owner_alive.insert("h".into(), false);
+    let s = at(90 * MIN, vec![naming("e", ExecStatus::Queued, 50 * MIN, &dev)]);
+    assert_eq!(actions(&s, &p), [Action::Reclaim("h".into(), ReclaimReason::OwnerExit)], "借用者退出照旧马上收");
 }
 
 #[test]
-fn av_first_a_named_hold_does_not_keep_the_overdue_from_its_turn() {
-    let lim = Limits::default();
-    let mut p = probes();
-    p.sys.pressure = crate::admit::Pressure::Critical;
-    let sim = |id: &str, first_at| HoldView { first_at, requested_at: 5, ..hold(id, HoldStatus::Waiting, vec![DeviceType::IosSim]) };
-    let mut s = Snapshot {
-        now_ms: 2 * lim.alone_after_ms,
-        execs: vec![queued("old", 1, 2000, None), queued("next", 2, 2000, None)],
-        holds: vec![sim("h", Some(9))],
+fn running_build_keeps_its_slot_and_a_queued_one_waits_for_it() {
+    let mut s = Snapshot { execs: vec![ex("a", ExecStatus::Running, 1), ex("b", ExecStatus::Queued, 2)], ..Snapshot::default() };
+    s.slots = ["a", "b"].map(|id| (id.to_string(), "app".to_string())).into();
+    let r = plan(&s, &probes(), &Capacity::default(), &Limits::default()).admit;
+    assert_eq!(r.waiting_for["b"], [crate::admit::Kind::BuildSlot("app".into())]);
+    s.slots.remove("a");
+    let r = plan(&s, &probes(), &Capacity::default(), &Limits::default()).admit;
+    assert_eq!(r.admitted.len(), 1, "没记下的不挡别人，由 agb 自己排");
+}
+
+#[test]
+fn a_big_command_that_just_ended_lets_the_waiting_hold_go_first() {
+    let (mut h, _) = held_with("h", DeviceType::IosSim);
+    (h.status, h.acquired_at) = (HoldStatus::Waiting, None);
+    let at = |big_ended_at| Snapshot {
+        now_ms: 90 * MIN,
+        execs: vec![ex("e", ExecStatus::Queued, 50 * MIN)],
+        holds: vec![h.clone()],
+        big_ended_at,
         ..Snapshot::default()
     };
-    let cap = Capacity::default();
-    assert_eq!(admitted(&s, &p, &cap), ["old"], "点名的借用不能单独放行，也不挡久等的；同时仍只有一条");
-    // 没点名、先到的借用照旧挡在前面：借用不单独放行是定过的
-    s.holds = vec![HoldView { requested_at: 0, ..sim("h", None) }];
-    assert!(admitted(&s, &p, &cap).is_empty());
+    let mut p = probes();
+    p.sys.pressure = crate::admit::Pressure::Warn;
+    let n = |ended| plan(&at(ended), &p, &Capacity::default(), &Limits::default()).admit.admitted.len();
+    assert_eq!((n(Some(80 * MIN + 1)), n(Some(80 * MIN)), n(None)), (0, 1, 1));
 }

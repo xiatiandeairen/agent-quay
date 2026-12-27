@@ -26,6 +26,44 @@ fn program_positions(argv: &[String]) -> Vec<usize> {
     [Some(p), script.filter(|_| !inline).map(|s| p + 1 + s)].into_iter().flatten().collect()
 }
 
+/// agb 拿着编译槽跑的 cargo 子命令；fmt、add、clean 这类它原样执行，不拿槽。
+const SLOT_CARGO: [&str; 13] = ["build", "b", "rustc", "run", "r", "bench", "test", "t", "check", "c", "clippy", "doc", "d"];
+/// 会编译或跑测试的 xcodebuild 动作；单独一个 clean 不拿槽。
+const SLOT_XCODE: [&str; 6] = ["build", "build-for-testing", "test", "test-without-building", "archive", "analyze"];
+/// 没有这几个参数之一，agb 不在槽里编。
+const SLOT_XCODE_NEEDS: [&str; 3] = ["-scheme", "-testProductsPath", "-xctestrun"];
+
+/// 命令直接就是会拿编译槽的 `agb xcodebuild|cargo …`（前面可以有 env 和 KEY=VALUE）：agb 在整个运行期间占着这个项目的槽。
+/// 规则跟着 agb 的 `route.rs`、`cargo.rs`，拿不准的（脚本里面再调 agb、少见的写法）都算不用槽：照旧放行，由 agb 自己排。
+pub fn uses_build_slot(argv: &[String]) -> bool {
+    let mut rest = argv.iter().map(String::as_str).peekable();
+    while let Some(a) = rest.next_if(|a| matches!(*a, "env" | "/usr/bin/env" | "-i" | "-u") || is_assignment(a)) {
+        if a == "-u" {
+            rest.next(); // env -u 后面跟着变量名
+        }
+    }
+    let agb = rest.next().is_some_and(|a| a.rsplit('/').next() == Some("agb"));
+    let tool = rest.next();
+    let args: Vec<&str> = rest.take_while(|a| *a != "--").collect();
+    match tool {
+        Some("cargo") if agb => {
+            let sub = args.iter().find(|a| !a.starts_with('+')).copied().unwrap_or_default();
+            SLOT_CARGO.contains(&sub) && !(sub == "clippy" && args.contains(&"--fix"))
+        }
+        Some("xcodebuild") if agb => {
+            let has = |list: &[&str]| args.iter().any(|a| list.contains(a));
+            has(&SLOT_XCODE) && has(&SLOT_XCODE_NEEDS) && !args.iter().any(|a| a.starts_with("-show"))
+        }
+        _ => false,
+    }
+}
+
+/// 编译槽的标识，和 agb 认同一个项目的办法一致：origin 相同就是同一个槽，没有 origin 时看 git common dir。
+/// 只存哈希：origin 里可能带着访问令牌。
+pub fn slot_key(origin: Option<&str>, common_dir: &str) -> String {
+    hex(blake3::hash(origin.unwrap_or(common_dir).as_bytes()), 32)
+}
+
 fn normalize_token(t: &str) -> String {
     if is_path(t) {
         return "<路径>".into();
@@ -152,6 +190,50 @@ mod tests {
         assert_eq!(signature(&v(&["bash", "-x", "/opt/t/run.sh", "/opt/out"])), "bash -x <路径>/run.sh <路径>");
         assert_eq!(signature(&v(&["sh", "-c", "/opt/t/run.sh"])), "sh -c <路径>", "-c 后是代码");
         assert_eq!(signature(&v(&["xcodebuild", "-derivedDataPath", "/tmp/dd"])), "xcodebuild -derivedDataPath <路径>");
+    }
+
+    #[test]
+    fn build_slot_only_for_direct_agb_builds() {
+        let yes: [&[&str]; 8] = [
+            &["agb", "xcodebuild", "-scheme", "A", "build"],
+            &["agb", "xcodebuild", "clean", "build", "-scheme", "A"],
+            &["agb", "xcodebuild", "test-without-building", "-xctestrun", "o/A.xctestrun"],
+            &["/opt/bin/agb", "cargo", "test", "-p", "x"],
+            &["agb", "cargo", "+nightly", "clippy", "--", "-D", "warnings"],
+            &["env", "A=1", "agb", "cargo", "build"],
+            &["env", "-u", "HTTP_PROXY", "-i", "A=1", "agb", "cargo", "check"],
+            &["A=1", "agb", "cargo", "run"],
+        ];
+        for a in yes {
+            assert!(uses_build_slot(&v(a)), "{a:?}");
+        }
+        // 后几组 agb 自己也不拿槽，原样执行
+        let no: [&[&str]; 13] = [
+            &["xcodebuild", "-scheme", "A", "build"],
+            &["agb", "slots"],
+            &["agb"],
+            &["bash", "b.sh", "agb", "cargo", "build"],
+            &["env", "-u"],
+            &[],
+            &["agb", "cargo", "fmt", "--check"],
+            &["agb", "cargo", "clippy", "--fix"],
+            &["agb", "cargo"],
+            &["agb", "xcodebuild", "-exportArchive", "-archivePath", "a.xcarchive"],
+            &["agb", "xcodebuild", "-showBuildSettings", "-scheme", "A", "build"],
+            &["agb", "xcodebuild", "clean", "-scheme", "A"],
+            &["agb", "xcodebuild", "build", "-target", "A"],
+        ];
+        for a in no {
+            assert!(!uses_build_slot(&v(a)), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn same_origin_is_the_same_slot_and_the_url_is_not_readable() {
+        let url = "https://user:secret@example.com/a/app.git";
+        assert_eq!(slot_key(Some(url), "/a/.git"), slot_key(Some(url), "/b/.git"), "两份克隆、同一个 origin");
+        assert_ne!(slot_key(None, "/a/.git"), slot_key(None, "/b/.git"));
+        assert!(!slot_key(Some(url), "/a/.git").contains("secret"));
     }
 
     #[test]

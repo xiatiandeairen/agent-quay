@@ -1,5 +1,6 @@
 //! executions 表的读写。每个改状态的函数都带上原状态条件，状态倒退由这里保证（DB 不拦，见 DB 用例约定）。
 
+use aq_core::admit::small;
 use aq_core::estimate::{MachineHistory, Sample};
 use aq_core::model::{ExecStatus, Resources};
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -104,6 +105,20 @@ pub fn active_execs(c: &Connection) -> Result<Vec<ExecRow>> {
         }
     }
     Ok(out)
+}
+
+/// 最近一条非小任务（见 [`small`]）的结束时刻；没开始过就结束的不算。
+pub fn big_ended_at(c: &Connection) -> Result<Option<i64>> {
+    let mut q = c.prepare_cached(&format!(
+        "SELECT {COLS} FROM executions WHERE finished_at IS NOT NULL AND started_at IS NOT NULL ORDER BY finished_at DESC LIMIT 200"
+    ))?;
+    for r in q.query_map([], from_row)? {
+        let r = r?;
+        if r.res.is_some_and(|res| !small(&res, r.est_s)) {
+            return Ok(r.finished_at);
+        }
+    }
+    Ok(None)
 }
 
 fn changed(n: usize, id: &str, what: &str) -> Result<bool> {
@@ -248,6 +263,19 @@ pub fn measured_before(c: &Connection, profile_key: &str, before: i64) -> Result
         params![profile_key, before],
         |r| r.get(0),
     )?)
+}
+
+/// 本机历史上单条命令的最大用量（MB），取最近 500 条有实测的；没有历史为 0。
+pub fn largest_peak_mb(c: &Connection) -> Result<i64> {
+    let mut largest = 0;
+    for st in ["ok", "failed", "timeout"] {
+        let mut q = c.prepare_cached(
+            "SELECT coalesce(max(peak_mem_mb), 0) FROM (SELECT peak_mem_mb FROM executions \
+             WHERE status = ?1 AND peak_mem_mb IS NOT NULL ORDER BY submitted_at DESC LIMIT 500)",
+        )?;
+        largest = largest.max(q.query_row([st], |r| r.get(0))?);
+    }
+    Ok(largest)
 }
 
 /// 全机最近 500 次实测：首次见到、也没有同类的命令取内存 p90。

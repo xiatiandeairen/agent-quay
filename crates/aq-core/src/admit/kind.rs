@@ -15,6 +15,8 @@ pub enum Kind {
     SimSlots,
     /// 剩余空间低于底线：只有人删文件才行，不预留给排头。只挡重任务和新建模拟器。
     DiskFull,
+    /// 要用的编译槽正被另一条执行占着（值是槽的标识，只用来比较）。
+    BuildSlot(String),
     Device(DeviceType),
     /// 指定了 id 的那台真机被借着。只占这一台，别人借同类型的其他真机不受影响。
     DeviceId(String),
@@ -22,6 +24,11 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// 内存类：账面或实际余量不够，或系统报内存压力。
+    pub fn is_mem(&self) -> bool {
+        matches!(self, Kind::Mem | Kind::MemPressure)
+    }
+
     /// 给人看的「在等什么」。
     pub fn label(&self) -> String {
         match self {
@@ -31,6 +38,7 @@ impl Kind {
             Kind::ColdStart => "previous simulator to finish booting".into(),
             Kind::SimSlots => "simulator limit".into(),
             Kind::DiskFull => "disk (needs cleanup)".into(),
+            Kind::BuildSlot(_) => "another build of this project to finish".into(),
             Kind::Device(t) => format!("device {t}"),
             Kind::DeviceId(d) => format!("device {d}"),
             Kind::Account(a) => format!("account {a}"),
@@ -46,6 +54,7 @@ impl Kind {
             Kind::ColdStart => "cold_start".into(),
             Kind::SimSlots => "sim_slots".into(),
             Kind::DiskFull => "disk_full".into(),
+            Kind::BuildSlot(_) => "build_slot".into(),
             Kind::Device(t) => format!("device:{t}"),
             Kind::DeviceId(d) => format!("device:{d}"),
             Kind::Account(a) => format!("account:{a}"),

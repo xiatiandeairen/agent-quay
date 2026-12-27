@@ -1,12 +1,16 @@
 //! iOS 模拟器（xcrun simctl）。借时按指定的版本、机型（不写取最新运行时、配置机型）新建 aq-<账本标识>-<借用id>-<序号> 并启动，还时关机删除。
-//! 删设备时一并删掉它在 ~/Library/Logs/CoreSimulator 下的日志目录。
+//! 删设备时一并删掉它在 ~/Library/Logs/CoreSimulator 下的日志目录，和 aq 给它写的关停名单。
+//! 配置 `slim_sims` 开着时，第一次启动前写好关停名单，启动后读回确认（见 slim.rs）；没做成就删掉重建一台完整的。
 //! 验收测试用 AQ_SIMCTL 指向假 simctl 脚本（可注入创建失败）。
 //! android-emu 一期未实现：真实记录里没有 Android 用法，借用时返回 device_error。
 
+pub mod slim;
+
+use std::path::PathBuf;
 use std::time::Duration;
 
 use aq_core::devspec::DeviceSpec;
-use aq_core::ports::{Simulator, SpecError};
+use aq_core::ports::{Created, Simulator, SpecError};
 use serde::Deserialize;
 
 use crate::cmd::{ok_text, Call};
@@ -15,18 +19,48 @@ pub struct SimCtl {
     pub cmd: Vec<String>,
     /// 新建用的机型名，如 "iPhone 17 Pro"。
     pub model: String,
+    /// 新建精简的；false 时一律建完整的。
+    pub slim: bool,
+    /// 模拟器运行目录所在处（`slim::ROOT`）。
+    pub root: PathBuf,
 }
 
 impl SimCtl {
-    pub fn from_env(model: &str) -> SimCtl {
+    pub fn from_env(model: &str, slim: bool) -> SimCtl {
         let cmd = std::env::var("AQ_SIMCTL").map(|s| vec![s]).unwrap_or_else(|_| vec!["xcrun".into(), "simctl".into()]);
-        SimCtl { cmd, model: model.to_string() }
+        let root = std::env::var_os("AQ_SIM_ROOT").map_or_else(|| slim::ROOT.into(), PathBuf::from);
+        SimCtl { cmd, model: model.to_string(), slim, root }
     }
 
     fn call(&self, args: &[&str], secs: u64) -> Result<String, String> {
         let mut argv = self.cmd.clone();
         argv.extend(args.iter().map(|s| s.to_string()));
         ok_text(&Call { argv: &argv, cwd: None, env: &[], stdin: None, timeout: Duration::from_secs(secs) })
+    }
+
+    /// 新建并启动一台。`slim` 时启动前写关停名单，启动后读回确认。出错时删掉半成品。
+    fn make(&self, name: &str, model: &str, rt: &str, slim: bool) -> Result<String, String> {
+        let udid = self.call(&["create", name, model, rt], 120)?.trim().to_string();
+        if udid.is_empty() {
+            return Err("simctl create returned no UDID".into());
+        }
+        if let Err(e) = self.start(&udid, slim) {
+            let _ = self.delete(&udid); // 半成品立即删；删失败由本账本的定期对账兜底
+            return Err(e);
+        }
+        Ok(udid)
+    }
+
+    fn start(&self, udid: &str, slim: bool) -> Result<(), String> {
+        if slim {
+            slim::write(&self.root, udid)?;
+        }
+        self.call(&["boot", udid], 180)?;
+        self.call(&["bootstatus", udid, "-b"], 300)?;
+        if slim {
+            slim::confirm(&self.call(&["spawn", udid, "launchctl", "print-disabled", "system"], 60)?)?;
+        }
+        Ok(())
     }
 
     fn ios_runtimes(&self) -> Result<Vec<Rt>, String> {
@@ -179,12 +213,13 @@ fn model_miss(spec: &DeviceSpec, default_model: &str, all: &[Rt], cands: &[&Rt],
     }
 }
 
+/// 只允许十六进制和连字符，防止拼出别的路径。
+fn is_udid(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
 /// simctl delete 不删 ~/Library/Logs/CoreSimulator/<udid>（每台约 100K，会一直累积），删设备后顺手删掉。
-/// udid 只允许十六进制和连字符，防止拼出别的路径。
 fn remove_log_dir(udid: &str) {
-    if udid.is_empty() || !udid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-        return;
-    }
     let Ok(home) = std::env::var("HOME") else { return };
     let dir = std::path::Path::new(&home).join("Library/Logs/CoreSimulator").join(udid);
     let _ = std::fs::remove_dir_all(dir); // 不存在或删不掉都不影响归还
@@ -193,33 +228,34 @@ fn remove_log_dir(udid: &str) {
 impl Simulator for SimCtl {
     /// 不写版本、机型时不查：沿用最新运行时和配置机型，与以前一样，不给每次借用多加一次 simctl 调用。
     fn check(&self, spec: &DeviceSpec) -> Result<(), SpecError> {
-        if spec.is_default() {
+        if spec.version.is_none() && spec.model.is_none() {
             return Ok(());
         }
         self.pick_runtime(spec).map(|_| ())
     }
 
-    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<String, String> {
+    fn create(&self, name: &str, spec: &DeviceSpec) -> Result<Created, String> {
         let rt = self.pick_runtime(spec).map_err(|e| match e {
             SpecError::Unfit(m) | SpecError::Tool(m) => m,
         })?;
         let model = spec.model.as_deref().unwrap_or(&self.model);
-        let udid = self.call(&["create", name, model, &rt], 120)?.trim().to_string();
-        if udid.is_empty() {
-            return Err("simctl create returned no UDID".into());
+        let mut fell_back = None;
+        if self.slim && !spec.stock {
+            match self.make(name, model, &rt, true) {
+                Ok(id) => return Ok(Created { id, slim: true, fell_back }),
+                Err(e) => fell_back = Some(e),
+            }
         }
-        let booted = self.call(&["boot", &udid], 180).and_then(|_| self.call(&["bootstatus", &udid, "-b"], 300));
-        if let Err(e) = booted {
-            let _ = self.delete(&udid); // 启动失败的半成品立即删；删失败由本账本的定期对账兜底
-            return Err(e);
-        }
-        Ok(udid)
+        Ok(Created { id: self.make(name, model, &rt, false)?, slim: false, fell_back })
     }
 
     fn delete(&self, udid: &str) -> Result<(), String> {
         let _ = self.call(&["shutdown", udid], 60); // 已关机时会报错，忽略
         self.call(&["delete", udid], 120)?;
-        remove_log_dir(udid);
+        if is_udid(udid) {
+            remove_log_dir(udid);
+            slim::remove(&self.root, udid); // 开关此刻关着也查：可能是开着时借出的
+        }
         Ok(())
     }
 

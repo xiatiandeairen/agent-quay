@@ -92,6 +92,7 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
         }
     };
     let start = ctx.procs.start_time(gate.pid()).unwrap_or(now);
+    ctx.mark_trial(&e.id, via == Via::Trial);
     crash_point("before_commit");
     if !aq_store::mark_running(c, &e.id, now, gate.pid(), start)? {
         return Ok(Step::Stop); // 闸门随 gate 丢弃而关闭，命令从未执行
@@ -113,6 +114,8 @@ fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
                     Via::Normal => "admitted".to_string(),
                     // 只在通道起了作用时记，事后据此统计快命令少等了多少
                     Via::Lane => "admitted via lane (small task, skipped memory pressure and the head's reservation)".to_string(),
+                    // 事后按这一行统计试跑了多少、少等了多少
+                    Via::Trial => "admitted on trial (short of memory; booked at up to 1024MB until it uses more)".to_string(),
                     // 事后按这一行统计单独放行的次数和已等时长
                     Via::Alone => format!("admitted_alone after {}s waiting for memory", (ctx.now() - e.submitted_at) / 1000),
                 };
@@ -150,6 +153,7 @@ fn finish(ctx: &Ctx, store: &mut Store, e: &ExecRow, o: &Outcome) -> AppResult<(
     }
     super::logs::enforce_total(ctx, store)?;
     super::sweep::locks(ctx, store)?;
+    super::sweep::marks(ctx, store)?;
     Ok(())
 }
 
@@ -174,6 +178,7 @@ fn execute(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<()> {
     let Some(row) = aq_store::get_exec(store.conn(), id)? else { return Ok(()) };
     let o = watch(ctx, store, &row, gate)?;
     finish(ctx, store, &row, &o)?;
+    ctx.mark_trial(id, false);
     let _ = std::fs::remove_file(ctx.dirs.lock_file(id)); // 已是终态，没人再探测这把锁
     Ok(())
 }

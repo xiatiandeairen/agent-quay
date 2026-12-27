@@ -102,7 +102,12 @@ pub fn simctl_adapter() -> aq_sys::sim::SimCtl {
     // SAFETY 说明不需要：测试进程内设置子进程要读的环境变量
     std::env::set_var("FAKE_SIM_DIR", &dir);
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/fake-simctl");
-    aq_sys::sim::SimCtl { cmd: vec![script.to_string_lossy().into_owned()], model: "iPhone 17 Pro".into() }
+    aq_sys::sim::SimCtl {
+        cmd: vec![script.to_string_lossy().into_owned()],
+        model: "iPhone 17 Pro".into(),
+        slim: false,
+        root: aq_sys::sim::slim::ROOT.into(),
+    }
 }
 
 #[derive(Default)]
@@ -110,10 +115,10 @@ pub struct FakeSim {
     devs: RefCell<HashMap<String, String>>,
 }
 impl Simulator for FakeSim {
-    fn create(&self, name: &str, _spec: &aq_core::devspec::DeviceSpec) -> Result<String, String> {
+    fn create(&self, name: &str, _spec: &aq_core::devspec::DeviceSpec) -> Result<aq_core::ports::Created, String> {
         let u = format!("U-{}", self.devs.borrow().len());
         self.devs.borrow_mut().insert(u.clone(), name.into());
-        Ok(u)
+        Ok(u.into())
     }
     fn delete(&self, udid: &str) -> Result<(), String> {
         self.devs.borrow_mut().remove(udid).map(|_| ()).ok_or_else(|| "no such device".into())
@@ -169,6 +174,9 @@ impl Git for FakeGit {
         let sha = "a".repeat(40);
         let fingerprint = if *self.dirty.borrow() { format!("{sha}+dirty.0123456789ab") } else { sha };
         Ok(Some(RepoInfo { common_dir: self.root.join(".git").to_string_lossy().into_owned(), fingerprint: Some(fingerprint) }))
+    }
+    fn origin(&self, _cwd: &str) -> Option<String> {
+        None
     }
 }
 

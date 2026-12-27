@@ -3,6 +3,7 @@
 mod android;
 mod browser;
 mod dbflow;
+mod depends;
 mod estimate;
 mod faults;
 mod fingerprint;
@@ -20,7 +21,9 @@ mod realworld;
 mod reclass;
 mod run;
 mod seed;
+mod slim;
 mod spec;
 mod status;
 mod support;
 mod top;
+mod trial;

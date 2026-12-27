@@ -1,0 +1,131 @@
+# Background services aq switches off in a slim iOS simulator (config slim_sims), one launchd label per line.
+# Checked by hand on iOS 27.2, 26.2 and the 27.2 iPhone Duo runtime (2026-12-24): launchd reported all of them as disabled.
+# What stops working is told to the borrower in LIMITS (slim.rs): change both together.
+# Left out on purpose: com.apple.financed. Without it passd (Wallet) keeps crashing and PassKit calls block the app's main thread.
+
+# widgets, Live Activities, wallpaper (the largest saving). Without the wallpaper process the first photo prompt comes late
+com.apple.PosterBoard
+com.apple.chronod
+com.apple.liveactivitiesd
+
+# Siri, dictation models, on-device intelligence
+com.apple.assistant_cdmd
+com.apple.assistant_service
+com.apple.siriactionsd
+com.apple.siriinferenced
+com.apple.siriknowledged
+com.apple.sirittsd
+com.apple.siri.context.service
+com.apple.siri.acousticsignature
+com.apple.corespeechd
+com.apple.voiced
+com.apple.voicebankingd
+com.apple.speechmodeltrainingd
+com.apple.intelligenceplatformd
+com.apple.intelligencecontextd
+com.apple.intelligenceflowd
+com.apple.intelligencetasksd
+com.apple.generativeexperiencesd
+com.apple.knowledgeconstructiond
+com.apple.naturallanguaged
+com.apple.textunderstandingd
+com.apple.modelcatalogd
+com.apple.modelmanagerd
+com.apple.mlhostd
+com.apple.mlruntimed
+com.apple.suggestd
+com.apple.parsecd
+com.apple.parsec-fbf
+com.apple.proactiveeventtrackerd
+
+# Spotlight indexing and search
+com.apple.searchd
+com.apple.searchtoold
+com.apple.spotlightknowledged
+com.apple.spotlightknowledged.updater
+com.apple.corespotlightservice
+
+# Screen Time and family
+com.apple.familycircled
+com.apple.FamilyControlsAgent
+com.apple.familynotification
+com.apple.askpermissiond
+com.apple.asktod
+com.apple.ScreenTimeAgent
+com.apple.ScreenTimeSettingsAgent
+com.apple.UsageTrackingAgent
+
+# Health, Home, Fitness
+com.apple.healthd
+com.apple.healthappd
+com.apple.healthcontentd
+com.apple.healtheventsd
+com.apple.healthrecordsd
+com.apple.finhealthd
+com.apple.homed
+com.apple.homeeventsd
+com.apple.fitcore
+com.apple.fitcore.session
+com.apple.fitnesscoachingd
+com.apple.fitnessintelligenced
+com.apple.activityawardsd
+com.apple.activitysharingd
+
+# photo and media analysis; the library itself (assetsd) stays on
+com.apple.photoanalysisd
+com.apple.photosface
+com.apple.mediaanalysisd
+com.apple.mediaanalysisd.service
+com.apple.mediastream.mstreamd
+
+# background sync of News, Weather, Maps, Tips
+com.apple.newsd
+com.apple.weatherd
+com.apple.Maps.mapssyncd
+com.apple.Maps.mapspushd
+com.apple.Maps.geocorrectiond
+com.apple.maps.destinationd
+com.apple.jetpackassetd
+com.apple.tipsd
+com.apple.gamesaved
+
+# Mail, Exchange, Reminders, People; Calendar and Contacts keep working
+com.apple.email.maild
+com.apple.exchangesyncd
+com.apple.remindd
+com.apple.peopled
+com.apple.contacts.postersyncd
+
+# ads, diagnostics, feedback, experiments
+com.apple.ap.adprivacyd
+com.apple.ap.promotedcontentd
+com.apple.diagnosticextensionsd
+com.apple.feedbackd
+com.apple.rtcreportingd
+com.apple.securityuploadd
+com.apple.geoanalyticsd
+com.apple.triald
+com.apple.followupd
+
+# CarPlay, TV remote, Memoji and stickers, Find My, Watch companion
+com.apple.carkitd
+com.apple.tvremoted
+com.apple.avatarsd
+com.apple.stickersd
+com.apple.sociallayerd
+com.apple.announced
+com.apple.navd
+com.apple.findmy.findmylocated
+com.apple.companiond
+com.apple.wcd
+
+# Wallet ID, business services, storage UI, status sharing, country lookup
+com.apple.merchantd
+com.apple.coreidvd
+com.apple.businessservicesd
+com.apple.deviceaccessd
+com.apple.replicatord
+com.apple.ind
+com.apple.storagedatad
+com.apple.StatusKitAgent
+com.apple.countryd

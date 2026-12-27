@@ -66,6 +66,19 @@ pub fn hold_json(h: &HoldRow, devices: &[(String, String)], expires_in_s: Option
     Value::Object(m)
 }
 
+/// 精简的模拟器在 `devices` 里标 `slim`；`explain` 时带上说明：哪些功能用不了、怎么借完整的。
+pub fn annotate_slim(v: &mut Value, slim: &[String], explain: bool) {
+    let Some(devices) = v.get_mut("devices").and_then(Value::as_array_mut) else { return }; // 用 v["devices"] 会给没有设备的结果添一个 null
+    let mut any = false;
+    for d in devices.iter_mut().filter(|d| slim.iter().any(|s| d["id"] == s.as_str())) {
+        d["slim"] = json!(true);
+        any = true;
+    }
+    if any && explain {
+        v["message"] = json!(aq_sys::sim::slim::LIMITS);
+    }
+}
+
 /// 内存压力已持续多少秒（没有压力时为 None），以及超过多久要加说明。
 /// `aq_share`：aq 自己占着的设备，一句话；只有 aq 自己能说清的部分，aq 以外的由 agent 自己去查。
 pub struct PressureNote {

@@ -34,10 +34,12 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 
 1. 借：`aq hold <设备>... [--account <账号>]...`，整组一次借到或整组排队；`waiting` 就照 `next` 等到 `held`。
    - 设备：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`，要几台写几次。指定系统版本写 `ios-sim@26.2`，指定机型写 `"ios-sim@26.2:iPhone 16 Pro"`，指定某台真机写 `ios-device:<id>`。
+   - 要用提醒事项、小组件、实时活动、Spotlight、HealthKit、WatchConnectivity、Siri 这类系统服务时，写 `ios-sim+stock`（可接 `@版本:机型`）：默认借到的可能是关了一批后台服务的精简模拟器。
    - 要先编译的，编译拿到终态后再借，借期不被排队耗掉。
-   - 预计超过 1 小时：加 `--for`，往长了写。到期即使在用也会收回，不能续借；`expires_in_s` 不够做完接下来的验证时，先 `aq release` 再重借。
+   - 预计超过 1 小时：加 `--for`，往长了写。到期即使在用也会收回，不能续借；只有借用期间用 `aq run` 提交、参数里写着这台设备 id 的命令，会等它跑完再收（到期 1 小时后还没排到的不再等）。`expires_in_s` 不够做完接下来的验证时，先 `aq release` 再重借。
    - 真机只借得到用户在 `~/.config/aq/config.toml` 里登记过的，没登记的可能是用户自用的。这个文件只由用户改。
 2. 用：只操作返回的 `devices[].id` 和 `accounts`。
+   - 设备带 `slim: true` 就是精简模拟器，哪些用不了看 `message`（全机列表里不带，用 `aq status <借用id>` 看）。测试在这些功能上失败时先换 `ios-sim+stock` 重跑，再判断是不是代码问题。
    - xcodebuild 用 `-destination id=<id>`，adb 用 `-s <id>`；浏览器用 `agent-browser --session <id>`（Chrome 已开好，开关归 aq）；桌面用 `agent-desktop --session <id>`，保持默认的无窗口模式。
    - 要别的版本、机型或再多一台模拟器，都用 `aq hold` 借；本机原有的模拟器不归你用，也不自己建。
 3. 还：验证结束、转去做别的，或要停下等用户时，先 `aq release <id>`，之后要用再借；子 agent 借的由它返回前自己还。完成判据：回合结束前，自己借的每个都看到了 `released`，不等 aq 自动收回。
@@ -55,6 +57,7 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 | --- | --- |
 | `waiting_for` 含 `disk_full` | 把还差多少 GB、需要清理磁盘告诉用户；不想等就 `aq cancel`。不绕过 aq 直接跑 |
 | `waiting_for` 含 `mem_pressure` | 回落后自动开始。带 `message` 时：不再用的借用先还；aq 以外占内存大的进程列给用户，由用户决定关不关 |
+| `waiting_for` 含 `build_slot` | 同一个项目的 `agb` 编译一次只跑一条，前面的结束后自动开始，接着等 |
 | `blocked_by` | 排在 `<id>` 后面，接着等 |
 | `usage` | 写法不对，改调用 |
 | `unschedulable` | 缺系统版本或镜像：把 `message` 里的安装命令告诉用户，同意后用 `aq run -- <安装命令>` 装好再借。版本和机型配不上：换一个重借。其余等不到，告诉用户 |

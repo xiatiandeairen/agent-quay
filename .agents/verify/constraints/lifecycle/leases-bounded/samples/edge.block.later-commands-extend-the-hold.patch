@@ -1,0 +1,12 @@
+diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
+--- a/crates/aq-core/src/check.rs
++++ b/crates/aq-core/src/check.rs
+@@ -110,7 +110,7 @@
+         ExecStatus::Running => !gone(p, &e.id),
+         _ => false,
+     };
+-    let mut during = s.execs.iter().filter(waits).filter(|e| (h.requested_at..expired_at).contains(&e.submitted_at));
++    let mut during = s.execs.iter().filter(waits).filter(|e| e.submitted_at >= h.requested_at);
+     during.any(|e| ids.iter().any(|id| crate::usage::argv_mentions(&e.argv, id)))
+ }
+ 

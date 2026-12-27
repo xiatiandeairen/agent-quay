@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::fs::File;
 
-use aq_core::admit::SysSample;
-use aq_core::check::{plan, Action, Plan, Probes, Snapshot};
+use aq_core::admit::{SysSample, SMALL_MEM_MB};
+use aq_core::check::{plan, Action, Plan, Probes, Snapshot, TrialRuns};
 use aq_core::model::{ExecStatus, HoldStatus, ReclaimReason};
 use aq_core::ports::{Locks, Procs, SysRes};
 use aq_store::Conn;
@@ -107,6 +107,33 @@ fn apply(ctx: &Ctx, c: &Conn, a: &Action, guards: &mut HashMap<String, File>) ->
     Ok(false)
 }
 
+/// 试跑的记录：运行中的执行里哪些是靠试跑放行的，和本机历史上单条命令的最大用量。
+fn trial_runs(ctx: &Ctx, c: &Conn, s: &Snapshot) -> AppResult<TrialRuns> {
+    let mut t = TrialRuns { largest_mb: aq_store::largest_peak_mb(c)?, ..TrialRuns::default() };
+    for e in s.execs.iter().filter(|e| e.status == ExecStatus::Running) {
+        let Ok(mark) = std::fs::read(ctx.dirs.trial_file(&e.id)) else { continue }; // 没有或读不了：按全额记账
+        t.ids.insert(e.id.clone());
+        if !mark.is_empty() {
+            t.outgrown.insert(e.id.clone());
+        }
+    }
+    Ok(t)
+}
+
+/// 没结束的执行各要用哪个编译槽。没有记录、读不了或没写完整（空的）：不等槽，由 agb 自己排。
+fn slots(ctx: &Ctx, s: &Snapshot) -> HashMap<String, String> {
+    let key = |id: &str| std::fs::read_to_string(ctx.dirs.slot_file(id)).ok().filter(|k| !k.is_empty());
+    s.execs.iter().filter_map(|e| Some((e.id.clone(), key(&e.id)?))).collect()
+}
+
+/// 试跑的执行第一次被看到超过 1G 时记下来：编译这类命令用量会起落，回落时不能又按 1G 记。
+fn note_outgrown(ctx: &Ctx, s: &Snapshot, p: &Probes) {
+    let Some(t) = &s.trial else { return };
+    for id in t.ids.difference(&t.outgrown).filter(|id| p.group_mem_mb.get(*id).is_some_and(|m| *m > SMALL_MEM_MB)) {
+        let _ = std::fs::write(ctx.dirs.trial_file(id), b"outgrown"); // 写不进去下次检查再写
+    }
+}
+
 /// 在调用方已开的事务里做一次检查。
 pub fn check_in(ctx: &Ctx, c: &Conn, self_id: Option<&str>) -> AppResult<Checked> {
     check_submitting(ctx, c, self_id, &[])
@@ -116,8 +143,13 @@ pub fn check_in(ctx: &Ctx, c: &Conn, self_id: Option<&str>) -> AppResult<Checked
 pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: &[String]) -> AppResult<Checked> {
     let mut snapshot = aq_store::snapshot(c, ctx.now())?;
     snapshot.submitting = submitting.to_vec();
+    if ctx.config.trial_runs {
+        snapshot.trial = Some(trial_runs(ctx, c, &snapshot)?);
+    }
+    snapshot.slots = slots(ctx, &snapshot);
     let mut guards = HashMap::new();
     let probes = probe(ctx, &snapshot, self_id, &mut guards)?;
+    note_outgrown(ctx, &snapshot, &probes);
     let plan = plan(&snapshot, &probes, &ctx.config.cap, &ctx.limits);
     let mut reclaimed = false;
     for a in &plan.actions {

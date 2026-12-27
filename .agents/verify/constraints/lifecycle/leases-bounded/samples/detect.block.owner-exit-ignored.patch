@@ -1,10 +1,10 @@
 diff --git a/crates/aq-core/src/check.rs b/crates/aq-core/src/check.rs
 --- a/crates/aq-core/src/check.rs
 +++ b/crates/aq-core/src/check.rs
-@@ -82,7 +82,7 @@
+@@ -116,7 +116,7 @@
  
  /// 收回原因，按「借用者退出 → 到了借期 → 闲置」取第一个。
- fn reclaim_reason(h: &HoldView, s: &Snapshot, p: &Probes, lim: &Limits, used: bool) -> Option<ReclaimReason> {
+ fn reclaim_reason(h: &HoldView, ids: &[&str], (s, p): (&Snapshot, &Probes), lim: &Limits, used: bool) -> Option<ReclaimReason> {
 -    if !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
 +    if false && !p.owner_alive.get(&h.id).copied().unwrap_or(true) {
          return Some(ReclaimReason::OwnerExit);

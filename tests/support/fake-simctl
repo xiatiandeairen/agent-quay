@@ -1,5 +1,7 @@
 #!/bin/bash
-# 验收用假 simctl。状态目录 $FAKE_SIM_DIR：devices/<udid> 内容为名字；fail_create、fail_boot 存在时注入失败；calls.log 记录每次调用。
+# 验收用假 simctl。状态目录 $FAKE_SIM_DIR：devices/<udid> 内容为名字；fail_create、fail_boot 存在时注入失败；calls.log 记录每次调用；$FAKE_SIM_MAX 是最多能建几台。
+# 关停名单：启动那一刻读 $AQ_SIM_ROOT 下这台的 disabled.plist（启动后再写不算），print-disabled 照着报；
+# ignore_slim 存在时像不认这个文件的系统一样一个都不关，partial_slim 存在时少关一个，fail_slim_boot 存在时带名单的启动失败。
 D="${FAKE_SIM_DIR:?FAKE_SIM_DIR 未设置}"
 mkdir -p "$D/devices"
 echo "$*" >> "$D/calls.log"
@@ -27,11 +29,23 @@ case "$1" in
     fi ;;
   create)
     [ -e "$D/fail_create" ] && { echo "fake: create failed" >&2; exit 1; }
+    [ -n "$FAKE_SIM_MAX" ] && [ "$(ls "$D/devices" | wc -l)" -ge "$FAKE_SIM_MAX" ] && { echo "fake: no more devices" >&2; exit 1; }
     [ -n "$FAKE_SIM_CREATE_SECS" ] && sleep "$FAKE_SIM_CREATE_SECS"
     u=$(uuidgen); echo "$2" > "$D/devices/$u"; echo "$2 $3 $4" >> "$D/created.log"; echo "$u" ;;
   boot|bootstatus)
     [ -e "$D/fail_boot" ] && { echo "fake: boot failed" >&2; exit 1; }
+    L="$AQ_SIM_ROOT/com.apple.CoreSimulator.SimDevice.$2/disabled.plist"
+    if [ "$1" = boot ] && [ -e "$L" ] && [ ! -e "$D/ignore_slim" ]; then
+      [ -e "$D/fail_slim_boot" ] && { echo "fake: slim boot failed" >&2; exit 1; }
+      mkdir -p "$D/off"; sed -n 's|.*<key>\(.*\)</key>.*|\1|p' "$L" > "$D/off/$2"
+      [ -e "$D/partial_slim" ] && sed -i '' 1d "$D/off/$2"
+    fi
     exit 0 ;;
+  spawn)
+    [ "$3 $4 $5" = "launchctl print-disabled system" ] || { echo "fake-simctl: unknown spawn $*" >&2; exit 2; }
+    echo "disabled services = {"
+    [ -e "$D/off/$2" ] && sed 's/.*/	"&" => disabled/' "$D/off/$2"
+    echo "}" ;;
   shutdown) exit 0 ;;
   delete) [ -e "$D/devices/$2" ] || { echo "no such device" >&2; exit 1; }; rm -f "$D/devices/$2" ;;
   *) echo "fake-simctl: unknown $1" >&2; exit 2 ;;

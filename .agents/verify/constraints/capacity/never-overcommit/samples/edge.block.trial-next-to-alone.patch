@@ -1,0 +1,12 @@
+expect-output: lone
+diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
+--- a/crates/aq-core/src/admit.rs
++++ b/crates/aq-core/src/admit.rs
+@@ -319,7 +319,6 @@ pub fn admit(items: &[Item], mut l: Ledger, cap: &Capacity, sys: &SysSample) ->
+             continue;
+         }
+         if !behind_named && goes_alone(it, &miss, &l, head.as_ref()) {
+-            no_trials = true;
+             admit_one(&mut out, &mut l, cap, it, &n, picked, Via::Alone);
+             continue;
+         }

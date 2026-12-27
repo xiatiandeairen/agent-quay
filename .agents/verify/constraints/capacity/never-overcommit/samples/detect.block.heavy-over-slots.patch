@@ -1,7 +1,7 @@
 diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 --- a/crates/aq-core/src/admit.rs
 +++ b/crates/aq-core/src/admit.rs
-@@ -212,7 +212,7 @@
+@@ -202,7 +202,7 @@
  /// 返回缺的资源类；为空表示放得下。真机按配置顺序挑空闲的。
  fn lacking(n: &Need, l: &Ledger, cap: &Capacity, sys: &SysSample) -> (BTreeSet<Kind>, Vec<Option<String>>) {
      let mut miss = BTreeSet::new();
@@ -9,4 +9,4 @@ diff --git a/crates/aq-core/src/admit.rs b/crates/aq-core/src/admit.rs
 +    if n.heavy && l.heavy > cap.heavy_slots {
          miss.insert(Kind::Heavy);
      }
-     mem_lacking(n, l, cap, sys, &mut miss);
+     if let Some(s) = n.slot.as_ref().filter(|s| l.slots.contains(*s)) {

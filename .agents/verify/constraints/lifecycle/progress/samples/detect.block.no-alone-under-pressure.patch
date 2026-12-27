@@ -1,12 +1,12 @@
-diff --git a/crates/aq-core/src/admit/alone.rs b/crates/aq-core/src/admit/alone.rs
---- a/crates/aq-core/src/admit/alone.rs
-+++ b/crates/aq-core/src/admit/alone.rs
-@@ -11,7 +11,7 @@
-         && it.overdue
-         && l.big == 0
-         && !miss.is_empty()
--        && miss.iter().all(|k| matches!(k, Kind::Mem | Kind::MemPressure))
-+        && miss.iter().all(|k| matches!(k, Kind::Mem))
+diff --git a/crates/aq-core/src/admit/head.rs b/crates/aq-core/src/admit/head.rs
+--- a/crates/aq-core/src/admit/head.rs
++++ b/crates/aq-core/src/admit/head.rs
+@@ -54,7 +54,7 @@ pub(super) fn has_turn(it: &Item, miss: &BTreeSet<Kind>) -> bool {
+ /// 陪着等也没用；不到这个时间就放，执行会一条接一条地越过借用，把压力一直拖住（2026-12-26 模拟）。
+ pub(super) fn goes_alone(it: &Item, miss: &BTreeSet<Kind>, l: &Ledger, head: Option<&Head>) -> bool {
+     let past_holds = head.is_none_or(|h| h.lets_pass) && !(l.just_ended && l.hold_wants_mem);
+-    matches!(it.demand, Demand::Exec(_)) && it.overdue && l.big == 0 && past_holds && miss.iter().all(Kind::is_mem)
++    matches!(it.demand, Demand::Exec(_)) && it.overdue && l.big == 0 && past_holds && miss.iter().all(|k| matches!(k, Kind::Mem))
  }
  
- /// 点名排到最前、自己又永远不能单独放行的（借用，或还缺内存以外东西的执行）：不挡后面久等的单独放行，
+ /// 小任务按常规规则（看压力、实际余量、排头预留）会不会被挡：只为在 aq.log 里记下通道起了作用。
