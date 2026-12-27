@@ -36,7 +36,7 @@ pub struct Ledger {
     pub mem_unused_mb: i64,
     pub devices: HashSet<String>,
     pub accounts: HashSet<String>,
-    /// 运行中的执行占着的编译槽（见 [`crate::signature::slot_key`]）。
+    /// 运行中的执行占着的编译槽（见 [`crate::signature::slot_query`]）。
     pub slots: HashSet<String>,
     /// 已分配、还在创建的 iOS 模拟器和 Android 实例台数。
     pub creating: i64,

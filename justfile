@@ -25,6 +25,10 @@ release-test:
 drill-sim:
     cargo test --test contracts simulator_real_xcrun -- --ignored
 
+# 装在 PATH 里的 agb 还答得出槽名（装了新的 agb 或 aq 之后跑）：答不出时同项目的编译退回到在 agb 里等，aq 不报错
+drill-agb:
+    cargo test --test contracts installed_agb -- --ignored
+
 # 长测试（M3：30 天记录按 1000 倍速回放，约 45 分钟）。先编译，再直接运行测试程序
 m3:
     #!/usr/bin/env bash

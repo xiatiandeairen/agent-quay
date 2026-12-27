@@ -23,8 +23,6 @@ pub struct RepoInfo {
 pub trait Git {
     /// 不在 git 仓库里返回 Ok(None)。只读，不拿 index.lock。
     fn locate(&self, cwd: &str) -> Result<Option<RepoInfo>, String>;
-    /// 这个目录所在仓库的 origin 地址；没有时为 None。
-    fn origin(&self, cwd: &str) -> Option<String>;
 }
 
 pub trait Procs {

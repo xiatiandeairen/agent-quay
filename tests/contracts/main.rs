@@ -101,6 +101,20 @@ contract!(locks, super::locks_contract, real = super::fakes::real_locks(), fake 
 contract!(simulator, super::sim_contract, real = super::fakes::simctl_adapter(), fake = super::fakes::FakeSim::default());
 contract!(git, super::git_contract, real = super::fakes::RealGitWorld::new(), fake = super::fakes::FakeGitWorld::new());
 
+/// 真 agb（装在 PATH 里的那个）答得出槽名：两个仓库各自发版，格式对不上时 aq 会退回到让编译在 agb 里等，不报错。
+#[test]
+#[ignore]
+fn installed_agb_names_the_slot() {
+    let w = fakes::RealGitWorld::new();
+    let ask = |cmd: &str| {
+        let argv: Vec<String> = format!("agb {cmd}").split(' ').map(String::from).collect();
+        aq_sys::agb::build_slot(w.root().to_str().unwrap(), &aq_core::signature::slot_query(&argv).unwrap())
+    };
+    let slot = ask("cargo build").unwrap().expect("编译要占槽");
+    assert_eq!(ask("xcodebuild -scheme A build").unwrap(), Some(slot));
+    assert_eq!(ask("cargo fmt").unwrap(), None);
+}
+
 /// 真 simctl：建一台真模拟器再删掉（约十几秒，需要 Xcode）。
 #[test]
 #[ignore]

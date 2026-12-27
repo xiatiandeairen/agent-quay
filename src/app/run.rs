@@ -4,7 +4,7 @@ use std::os::unix::process::CommandExt;
 use std::time::{Duration, Instant};
 
 use aq_core::ports::{Clock, Git};
-use aq_core::signature::{profile_key, signature, slot_key, uses_build_slot};
+use aq_core::signature::{profile_key, signature, slot_query};
 use aq_store::{NewExec, Store};
 use aq_sys::lock::inheritable;
 use serde_json::Value;
@@ -34,8 +34,8 @@ struct Located {
     cwd: String,
     fingerprint: Option<String>,
     profile_key: String,
-    /// 要用的编译槽（经 agb 编译才有）。
-    slot: Option<String>,
+    /// 要用的编译槽（经 agb 编译才有）；问不到时是原因。
+    slot: Result<Option<String>, String>,
 }
 
 fn locate(ctx: &Ctx, a: &RunArgs) -> AppResult<Located> {
@@ -47,7 +47,7 @@ fn locate(ctx: &Ctx, a: &RunArgs) -> AppResult<Located> {
         Some(r) => (r.common_dir.clone(), r.fingerprint.clone()),
         None => (cwd.clone(), None),
     };
-    let slot = repo.filter(|_| uses_build_slot(&a.argv)).map(|r| slot_key(ctx.git.origin(&cwd).as_deref(), &r.common_dir));
+    let slot = slot_query(&a.argv).map_or(Ok(None), |q| aq_sys::agb::build_slot(&cwd, &q));
     Ok(Located { profile_key: profile_key(&repo_key, &sig), cwd, fingerprint: fp, slot })
 }
 
@@ -71,8 +71,9 @@ fn submit(ctx: &Ctx, store: &mut Store, a: &RunArgs, l: &Located) -> AppResult<S
         Ok::<_, AppError>((id, lock))
     })?;
     // 在拉起 runner 之前写好：只有它自己的 runner 会放行它
-    if let Some(Err(e)) = l.slot.as_ref().map(|k| std::fs::write(ctx.dirs.slot_file(&id), k)) {
-        ctx.log_note(&id, &format!("cannot record its build slot ({e}); it waits for the slot inside agb"));
+    let recorded = l.slot.clone().and_then(|k| k.map_or(Ok(()), |k| std::fs::write(ctx.dirs.slot_file(&id), k).map_err(|e| e.to_string())));
+    if let Err(e) = recorded {
+        ctx.log_note(&id, &format!("its build slot is unknown ({e}); if it needs one it waits inside agb"));
     }
     ctx.log_transition(&id, "", "queued", "submitted");
     let fd = inheritable(&lock).map_err(AppError::Fatal)?;

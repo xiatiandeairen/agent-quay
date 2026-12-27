@@ -175,9 +175,6 @@ impl Git for FakeGit {
         let fingerprint = if *self.dirty.borrow() { format!("{sha}+dirty.0123456789ab") } else { sha };
         Ok(Some(RepoInfo { common_dir: self.root.join(".git").to_string_lossy().into_owned(), fingerprint: Some(fingerprint) }))
     }
-    fn origin(&self, _cwd: &str) -> Option<String> {
-        None
-    }
 }
 
 pub struct FakeGitWorld(FakeGit);
