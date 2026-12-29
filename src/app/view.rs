@@ -5,7 +5,7 @@ use aq_core::retry;
 use aq_store::{ExecRow, HoldRow};
 use serde_json::{json, Map, Value};
 
-use super::ctx::Ctx;
+use super::ctx::{Ctx, Marks};
 
 pub fn exec_json(ctx: &Ctx, e: &ExecRow, soonest_free_s: Option<i64>) -> Value {
     let mut m = Map::new();
@@ -35,7 +35,11 @@ pub fn exec_json(ctx: &Ctx, e: &ExecRow, soonest_free_s: Option<i64>) -> Value {
         m.insert("reason".into(), json!("unschedulable"));
         m.insert("message".into(), json!("needs more than this machine has and will never start; see aq status --human"));
     }
-    Value::Object(m)
+    let mut v = Value::Object(m);
+    if matches!(e.status, ExecStatus::Ok | ExecStatus::Failed | ExecStatus::Timeout) && ctx.argv_uses_shared_data(&e.argv) {
+        warn_shared_data(&mut v);
+    }
+    v
 }
 
 /// `expires_in_s`：held 时距借期到还有多少秒，其余状态不用。
@@ -66,17 +70,36 @@ pub fn hold_json(h: &HoldRow, devices: &[(String, String)], expires_in_s: Option
     Value::Object(m)
 }
 
-/// 精简的模拟器在 `devices` 里标 `slim`；`explain` 时带上说明：哪些功能用不了、怎么借完整的。
-pub fn annotate_slim(v: &mut Value, slim: &[String], explain: bool) {
+/// 副本串了数据时给借用方的话。
+const SHARED_DATA: &str = "This simulator is a copy that turned out to share app data with other copies, \
+     so results from it may be wrong. Stop using it, borrow ios-sim+fresh and run the affected checks again.";
+
+/// 在 `devices` 里标出精简的（`slim`）、从种子复制的（`cloned`）、和别的副本串了数据的（`data_shared`）；
+/// `explain` 时带上说明：结果还能不能信、哪些功能用不了、该换借什么。
+pub fn annotate_devices(v: &mut Value, marks: &Marks, explain: bool) {
     let Some(devices) = v.get_mut("devices").and_then(Value::as_array_mut) else { return }; // 用 v["devices"] 会给没有设备的结果添一个 null
-    let mut any = false;
-    for d in devices.iter_mut().filter(|d| slim.iter().any(|s| d["id"] == s.as_str())) {
-        d["slim"] = json!(true);
-        any = true;
+    let mut said = vec![];
+    for (key, ids, text) in
+        [("data_shared", &marks.shared, SHARED_DATA), ("cloned", &marks.cloned, ""), ("slim", &marks.slim, aq_sys::sim::slim::LIMITS)]
+    {
+        let mut any = false;
+        for d in devices.iter_mut().filter(|d| ids.iter().any(|s| d["id"] == s.as_str())) {
+            d[key] = json!(true);
+            any = true;
+        }
+        if any && !text.is_empty() {
+            said.push(text);
+        }
     }
-    if any && explain {
-        v["message"] = json!(aq_sys::sim::slim::LIMITS);
+    if explain && !said.is_empty() {
+        v["message"] = json!(said.join(" "));
     }
+}
+
+/// 归还的结果、写着这台设备的命令的结果：agent 一定会看到这两处，不一定会再查借用的状态。
+pub fn warn_shared_data(v: &mut Value) {
+    v["data_shared"] = json!(true);
+    v["message"] = json!(SHARED_DATA);
 }
 
 /// 内存压力已持续多少秒（没有压力时为 None），以及超过多久要加说明。

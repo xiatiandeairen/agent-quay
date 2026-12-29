@@ -60,12 +60,18 @@ pub fn run(ctx: &Ctx, store: &mut Store) -> AppResult<()> {
 
 /// 清掉用不上的种子。开关关着也清：可能是开着时做的。
 fn sweep_seeds(ctx: &Ctx) {
+    for (_, p) in ctx.hold_files(".shared") {
+        let age = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a.as_secs() > 24 * 3600) {
+            let _ = std::fs::remove_file(p); // 删不掉下次再删
+        }
+    }
     let root = ctx.dirs.sim_seeds();
     if !root.exists() {
         return;
     }
     let keep = ctx.config.clone_sims && ctx.sys.sample().disk_free_mb >= ctx.config.cap.disk_floor_mb;
-    for note in ctx.sim().sweep_seeds(&root, keep) {
+    for note in ctx.sim().sweep_seeds(&root, keep, &|origin| ctx.copies_in_use(origin)) {
         ctx.log_note("seeds", &note);
     }
 }

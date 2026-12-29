@@ -87,6 +87,14 @@ impl Dirs {
     pub fn slim_file(&self, hold_id: &str) -> PathBuf {
         self.holds.join(format!("{hold_id}.slim"))
     }
+    /// 这组借用里从种子复制的模拟器，一行 `<udid> <做种子的那台的 udid>`；没有就没有这个文件。
+    pub fn cloned_file(&self, hold_id: &str) -> PathBuf {
+        self.holds.join(format!("{hold_id}.cloned"))
+    }
+    /// 借用结束时，这组里串过数据的模拟器，一行一个 udid；之后还要在归还和命令的结果里说，留一天。
+    pub fn shared_file(&self, hold_id: &str) -> PathBuf {
+        self.holds.join(format!("{hold_id}.shared"))
+    }
     /// iOS 模拟器的种子和它们的说明；没开 `clone_sims` 过就没有这个目录。
     pub fn sim_seeds(&self) -> PathBuf {
         self.state.join("sim-seeds")

@@ -156,7 +156,7 @@ pub fn wait_hold(ctx: &Ctx, store: &Store, id: &str, deadline: Instant) -> AppRe
             }
             let devs = view::hold_devices(store.conn(), id)?;
             let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
-            view::annotate_slim(&mut v, &ctx.slim_devices(id), true);
+            view::annotate_devices(&mut v, &ctx.device_marks(id), true);
             return Ok((v, h.status.exit_code()));
         }
         ctx.pace(round, Some(deadline));
@@ -183,6 +183,7 @@ fn cleanup_half_made(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<()>
             }
         }
     }
+    ctx.forget_hold_files(&h.id); // 记的是上面删掉的那几台
     store.tx(|c| aq_store::clear_allocation(c, &h.id))?;
     Ok(())
 }
@@ -225,16 +226,16 @@ fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picke
 /// 已建好的虚拟设备：(序号, 类型, 设备 id)。
 type Made = Vec<(i64, DeviceType, String)>;
 
-/// 建一台。精简的先记下来才能借出，借用方靠这条记录知道它精简；记不下就删掉，换一台完整的。
+/// 建一台。精简的、从种子复制的先记下来才能借出，借用方靠这条记录知道；记不下就删掉，换一台不用记的：完整的、新建的。
 fn create_one(ctx: &Ctx, h: &HoldRow, name: &str, spec: DeviceSpec, backend: &dyn Simulator) -> Result<Created, String> {
     let dev = backend.create(name, &spec)?;
-    if !dev.slim {
-        return Ok(dev);
-    }
-    let Err(why) = ctx.mark_slim(&h.id, &dev.id) else { return Ok(dev) };
+    let Err(why) = ctx.mark_device(&h.id, &dev) else { return Ok(dev) };
     let _ = backend.delete(&dev.id); // 删失败由定期对账兜底
-    let stock = backend.create(name, &DeviceSpec { stock: true, ..spec })?;
-    Ok(Created { fell_back: Some(why), ..stock })
+    let plain = backend.create(name, &DeviceSpec { stock: true, fresh: true, ..spec })?;
+    if dev.slim {
+        return Ok(Created { fell_back: Some(why), ..plain });
+    }
+    Ok(Created { seed: Some(format!("copy not lent ({why}); created a new simulator instead")), ..plain })
 }
 
 /// 建好整组虚拟设备。

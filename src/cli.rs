@@ -8,6 +8,7 @@ const HOLD_EXAMPLES: &str = "Examples:
   aq hold ios-sim@26.2 ios-sim@26.2        two iOS 26.2 simulators
   aq hold \"ios-sim@26.2:iPhone 16 Pro\" android-emu@35:pixel_7 --account zhang0003
   aq hold ios-sim+stock                    all system services on, even if config.toml has slim_sims = true
+  aq hold ios-sim+fresh                    created from scratch, even if config.toml has clone_sims = true
   aq hold ios-sim --for 3h                 keep it 3 hours (default 1h)
   aq hold ios-device:00008150-001A2B3C4D5E that phone (an id from [ios-device] ids in config.toml)";
 
@@ -63,6 +64,7 @@ pub enum Cmd {
         /// Without them: the newest iOS / the [android-emu] avd, and the model from config.toml.
         /// With slim_sims = true in config.toml, iOS simulators come with many system services off (marked slim: true);
         /// ios-sim+stock gets a full one.
+        /// With clone_sims = true, they are copied from a booted-once seed (marked cloned: true); ios-sim+fresh gets a new one.
         /// Phones take :<id> to pick one declared in config.toml: ios-device:00008150-001A2B3C4D5E;
         /// without it, the first free one in the config order
         devices: Vec<String>,

@@ -35,11 +35,14 @@ description: 在这台 Mac 上编译、跑测试，或要借 iOS/Android 模拟�
 1. 借：`aq hold <设备>... [--account <账号>]...`，整组一次借到或整组排队；`waiting` 就照 `next` 等到 `held`。
    - 设备：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`，要几台写几次。指定系统版本写 `ios-sim@26.2`，指定机型写 `"ios-sim@26.2:iPhone 16 Pro"`，指定某台真机写 `ios-device:<id>`。
    - 要用提醒事项、小组件、实时活动、Spotlight、HealthKit、WatchConnectivity、Siri 这类系统服务时，写 `ios-sim+stock`（可接 `@版本:机型`）：默认借到的可能是关了一批后台服务的精简模拟器。
+   - 要验登录、钥匙串、推送、首次安装，或发版前最后确认时，写 `ios-sim+fresh`：默认借到的可能是从种子复制的，这几样没对照验证过。两个都要就写 `ios-sim+stock+fresh`。
    - 要先编译的，编译拿到终态后再借，借期不被排队耗掉。
    - 预计超过 1 小时：加 `--for`，往长了写。到期即使在用也会收回，不能续借；只有借用期间用 `aq run` 提交、参数里写着这台设备 id 的命令，会等它跑完再收（到期 1 小时后还没排到的不再等）。`expires_in_s` 不够做完接下来的验证时，先 `aq release` 再重借。
    - 真机只借得到用户在 `~/.config/aq/config.toml` 里登记过的，没登记的可能是用户自用的。这个文件只由用户改。
 2. 用：只操作返回的 `devices[].id` 和 `accounts`。
    - 设备带 `slim: true` 就是精简模拟器，哪些用不了看 `message`（全机列表里不带，用 `aq status <借用id>` 看）。测试在这些功能上失败时先换 `ios-sim+stock` 重跑，再判断是不是代码问题。
+   - 设备带 `cloned: true` 是从种子复制的。结果可疑、像环境问题时，换 `ios-sim+fresh` 重跑一次再下结论。
+   - `aq run`、`aq release` 或 `aq status <借用id>` 的结果带 `data_shared: true`：这台和别的副本串了数据，用它跑出的结果不可信。归还，借 `ios-sim+fresh`，把受影响的验证重跑。
    - xcodebuild 用 `-destination id=<id>`，adb 用 `-s <id>`；浏览器用 `agent-browser --session <id>`（Chrome 已开好，开关归 aq）；桌面用 `agent-desktop --session <id>`，保持默认的无窗口模式。
    - 要别的版本、机型或再多一台模拟器，都用 `aq hold` 借；本机原有的模拟器不归你用，也不自己建。
 3. 还：验证结束、转去做别的，或要停下等用户时，先 `aq release <id>`，之后要用再借；子 agent 借的由它返回前自己还。完成判据：回合结束前，自己借的每个都看到了 `released`，不等 aq 自动收回。

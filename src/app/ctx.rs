@@ -33,6 +33,20 @@ pub struct Tuning {
     pub pressure_warn_ms: i64,
 }
 
+/// 一组借用里要特别说明的设备，各是一串 UDID。
+#[derive(Debug, Default)]
+pub struct Marks {
+    pub slim: Vec<String>,
+    pub cloned: Vec<String>,
+    /// 和别的副本串了数据的；借用结束后也还在。
+    pub shared: Vec<String>,
+}
+
+fn append(path: &std::path::Path, line: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(format!("{line}\n").as_bytes())
+}
+
 fn env_i64(k: &str) -> Option<i64> {
     std::env::var(k).ok().and_then(|v| v.parse().ok())
 }
@@ -133,23 +147,68 @@ impl Ctx {
         self.procs.ancestors(ppid).into_iter().find(|(_, name, _)| *name == v.argv0)
     }
 
-    /// 借用结束：删掉 .used（闲置起点）和 .slim（哪几台是精简的），都只有 aq 自己读写。
+    /// 借用结束：删掉 .used（闲置起点）、.slim（哪几台是精简的）和 .cloned（哪几台是从种子复制的），都只有 aq 自己读写。
+    /// 串过数据的另记一笔：借用可能是自动收回的，借用方事后归还、查命令结果时还要告诉它。
     pub fn clear_hold_files(&self, id: &str) {
+        let shared = self.device_marks(id).shared;
+        if !shared.is_empty() {
+            let _ = std::fs::write(self.dirs.shared_file(id), shared.join("\n"));
+            // 记不下只是少提醒这一次
+        }
+        self.forget_hold_files(id);
+    }
+
+    /// 只删不记：给还没借出去的半成品用。
+    pub fn forget_hold_files(&self, id: &str) {
         let _ = std::fs::remove_file(self.dirs.used_file(id)); // 文件不在就算已删
         let _ = std::fs::remove_file(self.dirs.slim_file(id)); // 多半本来就没有
+        let _ = std::fs::remove_file(self.dirs.cloned_file(id)); // 同上
     }
 
-    /// 记下这台是精简的，在变成 held 之前写好：借用方看到 held 时就要知道。记不下就不能借出这台。
+    /// 记下这台是精简的、是从种子复制的，在变成 held 之前写好：借用方看到 held 时就要知道。记不下就不能借出这台。
     /// 放在文件里不进账本：账本加一列会让旧账本整个清空，历史实测全丢。
     /// 一台一行往后加，写坏了也不影响前面几台的记录。
-    pub fn mark_slim(&self, id: &str, udid: &str) -> Result<(), String> {
-        use std::io::Write;
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(self.dirs.slim_file(id));
-        file.and_then(|mut f| f.write_all(format!("{udid}\n").as_bytes())).map_err(|e| format!("cannot record that {udid} is slim: {e}"))
+    pub fn mark_device(&self, id: &str, dev: &aq_core::ports::Created) -> Result<(), String> {
+        let udid = &dev.id;
+        if dev.slim {
+            append(&self.dirs.slim_file(id), udid).map_err(|e| format!("cannot record that {udid} is slim: {e}"))?;
+        }
+        if let Some(origin) = &dev.cloned {
+            append(&self.dirs.cloned_file(id), &format!("{udid} {origin}"))
+                .map_err(|e| format!("cannot record that {udid} is a copy: {e}"))?;
+        }
+        Ok(())
     }
 
-    pub fn slim_devices(&self, id: &str) -> Vec<String> {
-        std::fs::read_to_string(self.dirs.slim_file(id)).map(|s| s.lines().map(String::from).collect()).unwrap_or_default()
+    /// 这组借用里要特别说明的设备：精简的、从种子复制的、正和别的副本串数据的。
+    pub fn device_marks(&self, id: &str) -> Marks {
+        let lines = |p| std::fs::read_to_string(p).map(|s| s.lines().map(String::from).collect::<Vec<_>>()).unwrap_or_default();
+        let mut m = Marks { slim: lines(self.dirs.slim_file(id)), shared: lines(self.dirs.shared_file(id)), ..Marks::default() };
+        for l in lines(self.dirs.cloned_file(id)) {
+            let Some((udid, origin)) = l.split_once(' ') else { continue };
+            if self.sim().shares_data(origin) {
+                m.shared.push(udid.into());
+            }
+            m.cloned.push(udid.into());
+        }
+        m
+    }
+
+    /// 还借着的副本里，有没有从这台做的种子复制的。
+    pub fn copies_in_use(&self, origin: &str) -> bool {
+        self.hold_files(".cloned").iter().any(|(_, p)| std::fs::read_to_string(p).is_ok_and(|s| s.contains(origin)))
+    }
+
+    /// `holds/` 下这种后缀的文件：(借用 id, 路径)。
+    pub fn hold_files(&self, suffix: &str) -> Vec<(String, std::path::PathBuf)> {
+        let Ok(rd) = std::fs::read_dir(&self.dirs.holds) else { return vec![] };
+        rd.flatten().filter_map(|f| Some((f.file_name().to_str()?.strip_suffix(suffix)?.to_string(), f.path()))).collect()
+    }
+
+    /// 命令里写着的设备，有没有和别的副本串过数据的：它的结果不可信。
+    pub fn argv_uses_shared_data(&self, argv: &[String]) -> bool {
+        let ids = [".cloned", ".shared"].into_iter().flat_map(|s| self.hold_files(s));
+        ids.flat_map(|(id, _)| self.device_marks(&id).shared).any(|u| aq_core::usage::argv_mentions(argv, &u))
     }
 
     /// 记下这条执行是不是靠试跑放行的，在它变成运行中的同一事务里、提交前写好。

@@ -131,11 +131,18 @@ fn exec_line(ctx: &Ctx, store: &Store, e: &ExecRow, adm: &aq_core::admit::AdmitR
 fn hold_line(ctx: &Ctx, store: &Store, h: &HoldRow) -> AppResult<String> {
     let now = ctx.now();
     let devs = super::view::hold_devices(store.conn(), &h.id)?;
-    let slim = ctx.slim_devices(&h.id);
+    let marks = ctx.device_marks(&h.id);
     let one = |t: &str, d: &String| match d.as_str() {
         "" => format!("{t} creating"),
-        _ if slim.contains(d) => format!("{t} {d} (slim)"),
-        _ => format!("{t} {d}"),
+        _ => {
+            let tags = [("slim", &marks.slim), ("cloned", &marks.cloned), ("data shared", &marks.shared)];
+            let tags: Vec<&str> = tags.iter().filter(|(_, ids)| ids.contains(d)).map(|(tag, _)| *tag).collect();
+            if tags.is_empty() {
+                format!("{t} {d}")
+            } else {
+                format!("{t} {d} ({})", tags.join(", "))
+            }
+        }
     };
     let devs: Vec<String> = devs.iter().map(|(t, d)| one(t, d)).collect();
     let who = if h.owner == aq_core::model::ProcId::UNKNOWN {

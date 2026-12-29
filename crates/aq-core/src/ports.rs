@@ -65,6 +65,8 @@ pub struct Created {
     pub id: String,
     /// 关掉了一批后台服务的精简模拟器，部分系统功能用不了，要告诉借用方。
     pub slim: bool,
+    /// 从种子复制的：做种子的那台的 UDID，用来查它有没有和别的副本串数据。新建的为 None。
+    pub cloned: Option<String>,
     /// 本该精简、没做成而给了完整设备的原因，写进 aq.log。
     pub fell_back: Option<String>,
     /// 这次做了种子，或该从种子复制却没做成的原因，写进 aq.log。
@@ -73,7 +75,7 @@ pub struct Created {
 
 impl From<String> for Created {
     fn from(id: String) -> Created {
-        Created { id, slim: false, fell_back: None, seed: None }
+        Created { id, slim: false, cloned: None, fell_back: None, seed: None }
     }
 }
 

@@ -138,7 +138,7 @@ aq status --top                     # 实时仪表盘，类似 htop（Ctrl-C 退
 aq status --top --json              # 同一份内容打印一次，一个 JSON 对象，给别的程序读
 ```
 
-`hold` 的设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`。要几台就把类型写几次；整组一次借到，或整组排队。模拟器可以指定系统版本和机型：`ios-sim@26.2`、`"ios-sim@26.2:iPhone 16 Pro"`、`android-emu@35:pixel_7`。配置 `slim_sims = true` 时，iOS 模拟器关掉约 100 个后台服务再借出（标着 `slim: true`），`ios-sim+stock` 要完整的。本机组合不出来（没装这个运行时或系统镜像、版本不支持该机型）时立即拒绝，并说明本机装了什么、缺的怎么装；aq 自己不安装任何东西。
+`hold` 的设备类型：`ios-sim`、`android-emu`、`ios-device`、`android-device`、`browser`、`desktop`。要几台就把类型写几次；整组一次借到，或整组排队。模拟器可以指定系统版本和机型：`ios-sim@26.2`、`"ios-sim@26.2:iPhone 16 Pro"`、`android-emu@35:pixel_7`。配置 `slim_sims = true` 时，iOS 模拟器关掉约 100 个后台服务再借出（标着 `slim: true`），`ios-sim+stock` 要完整的。配置 `clone_sims = true` 时从种子复制（标着 `cloned: true`），`ios-sim+fresh` 要从头新建的；副本之间串了数据时，用到它的 `aq run` 和 `aq release` 结果会带 `data_shared: true`，这台的结果不可信。本机组合不出来（没装这个运行时或系统镜像、版本不支持该机型）时立即拒绝，并说明本机装了什么、缺的怎么装；aq 自己不安装任何东西。
 
 ### 输出
 
@@ -191,7 +191,7 @@ disk_floor = "50G"       # 磁盘至少保留这么多
 nice = 10                # aq 启动的进程的 CPU 优先级（0～20，0 不降）
 trial_runs = false       # 试验：内存不够时，分不出大小的命令一次放一条先跑起来，按实际用量记账
 slim_sims = false        # 试验：借出的 iOS 模拟器关掉约 100 个后台服务（目前两次并排实测，内存占用都约是完整的一半）。提醒事项、小组件、实时活动、Spotlight 索引、HealthKit、WatchConnectivity 在上面用不了；要完整的写 `aq hold ios-sim+stock`
-clone_sims = false       # 试验：第一次借某个机型和系统版本时留一台启动过的种子，之后从它复制，不再每次新建。每台种子占几百 MB 到 2G，14 天没用、磁盘低于 disk_floor 或关掉开关时自动删
+clone_sims = false       # 试验：第一次借某个机型和系统版本时留一台启动过的种子，之后从它复制，不再每次新建。新种子先试开几个系统 App，确认副本不会串数据再用。要从头新建的写 `aq hold ios-sim+fresh`。每台种子占几百 MB 到 2G，14 天没用、磁盘低于 disk_floor 或关掉开关时自动删
 # 换回旧版 aq 之前，先删掉 slim_sims 和 clone_sims 这两行，写的是 false 也要删：旧版不认识的配置项一律拒绝，所有 aq 命令都会报错。开过 clone_sims 的先改成 false，等 aq.log 里写了种子已删再换，旧版不会清理种子
 
 [ios-sim]

@@ -18,6 +18,20 @@ use super::udid::{Finder, Swap};
 use super::{is_udid, Rt, SimCtl};
 use crate::cmd::{ok_text, Call};
 
+/// 自检时打开的系统 App：都会往自己的数据里写数据库和缓存，漏换了 UDID 就会写到旧目录里（不换时实测 Safari 开着 69 个旧目录的文件）。
+const CHECK_APPS: [&str; 3] = ["com.apple.mobilesafari", "com.apple.Preferences", "com.apple.mobileslideshow"];
+/// App 打开后再等这么久才下结论。
+const CHECK_MS: u64 = 5000;
+
+/// 复制出来的一台。
+pub(super) struct Copied {
+    pub udid: String,
+    /// 做种子的那台的 UDID。
+    pub origin: String,
+    /// 这次做了种子时的说明。
+    pub note: Option<String>,
+}
+
 /// 一台种子的说明；文件的修改时间是最近一次借出的时间。
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -60,7 +74,7 @@ fn save(p: &Path, r: &Record) -> Result<(), String> {
     std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, p)).map_err(|e| format!("cannot write {}: {e}", p.display()))
 }
 
-/// 复制时共用，做种子和清理时独占。拿不到就返回 None，不等：等的时间可能比新建一台还长。
+/// 复制时共用，做种子和清理时独占。拿不到就返回 None。
 fn lock(root: &Path, exclusive: bool) -> Result<Option<File>, String> {
     let p = root.join("lock");
     let e = |e: std::io::Error| format!("cannot lock {}: {e}", p.display());
@@ -70,6 +84,17 @@ fn lock(root: &Path, exclusive: bool) -> Result<Option<File>, String> {
         Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(x)) => Err(e(x)),
     }
+}
+
+/// 借用时拿锁：清理通常占着不到一秒，等一等比新建一台快；做种子要几十秒，等不到就新建。
+fn lock_soon(root: &Path, exclusive: bool) -> Result<Option<File>, String> {
+    for _ in 0..30 {
+        if let Some(f) = lock(root, exclusive)? {
+            return Ok(Some(f));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(None)
 }
 
 /// 目录下的全部文件和符号链接：(路径, 是不是链接)。不跟着链接走。
@@ -145,12 +170,12 @@ fn adopt(folder: &Path, r: &Record, own: &str) -> Result<(), String> {
 }
 
 impl SimCtl {
-    /// 从种子复制一台并启动；还没有种子就先做。返回 UDID 和这次做了种子的说明。出错时不留半成品。
-    pub(super) fn copy_seed(&self, root: &Path, name: &str, model: &str, rt: &Rt, slim: bool) -> Result<(String, Option<String>), String> {
+    /// 从种子复制一台并启动；还没有种子就先做。出错时不留半成品。
+    pub(super) fn copy_seed(&self, root: &Path, name: &str, model: &str, rt: &Rt, slim: bool) -> Result<Copied, String> {
         std::fs::create_dir_all(set(root)).map_err(|e| format!("cannot create {}: {e}", root.display()))?;
         let path = record_path(root, model, rt);
-        let made = self.ensure_seed(root, &path, name, model, rt)?;
-        let _shared = lock(root, false)?.ok_or("the seeds are being changed by another aq process")?;
+        let note = self.ensure_seed(root, &path, name, model, rt)?;
+        let _shared = lock_soon(root, false)?.ok_or("the seeds are being changed by another aq process")?;
         let mut rec = load(&path).ok_or("the seed was just removed")?;
         let udid = self.copy_and_boot(root, &rec, name, slim).inspect_err(|e| {
             rec.fails += 1;
@@ -164,7 +189,7 @@ impl SimCtl {
             let _ = self.delete(&udid); // 删失败由按名字的对账兜底
             return Err(e);
         }
-        Ok((udid, made))
+        Ok(Copied { udid, origin: rec.origin, note })
     }
 
     /// 保证有一台能用的种子；这次新做了就返回一句说明。
@@ -176,25 +201,33 @@ impl SimCtl {
             true => Some(Err(format!("the seed is set aside for a day: {}", r.why))),
             false => intact(r).then_some(Ok(None)),
         };
-        if let Some(mut r) = known() {
-            self.retire_if_leaking(path, &mut r);
+        // 旧系统构建的也查：它的副本可能还借着，说明和旧目录都要留到清理时再删
+        if let Some(mut r) = load(path) {
+            if self.retire_if_leaking(&mut r) {
+                let _ = save(path, &r); // 记不下只是下次再查一遍
+            }
+            if self.shares_data(&r.origin) {
+                return Err(format!("the seed is set aside for a day: {}", r.why));
+            }
         }
         if let Some(r) = known().as_ref().and_then(usable) {
             return r;
         }
-        let _own = lock(root, true)?.ok_or("the seeds are in use by another aq process")?;
+        let _own = lock_soon(root, true)?.ok_or("the seeds are in use by another aq process")?;
         let before = known();
         if let Some(r) = before.as_ref().and_then(usable) {
             return r; // 拿到锁之前别的进程刚做好
         }
-        if let Some(old) = load(path) {
-            self.remove_leaked(&old);
-        }
         let _ = std::fs::remove_file(path); // 多半本来就没有；旧构建的说明删掉后，那台种子就没人指着了
         self.drop_unrecorded(root);
         let started = SystemTime::now();
-        match self.make_seed(root, name, model, rt) {
-            Ok(rec) => save(path, &rec)?,
+        match self.make_seed(root, name, model, rt).and_then(|rec| self.check_seed(root, name, rec)) {
+            Ok(rec) => {
+                save(path, &rec)?;
+                if seeds::set_aside(rec.fails) {
+                    return Err(rec.why); // 副本会串数据：不是偶发，不用等第二次
+                }
+            }
             Err(why) => {
                 let fails = before.map_or(0, |r| r.fails) + 1;
                 let failed = Record { build: rt.build.clone(), udid: String::new(), origin: String::new(), files: vec![], fails, why };
@@ -217,12 +250,34 @@ impl SimCtl {
         let deleted = self.delete(&origin); // 删失败由按名字的对账兜底
         let udid = copied?;
         deleted?; // 途中被取消的借用，这台已被清理进程删掉，复制出来的不一定完整
+        self.remove_leaked(&origin); // 刚删掉，还没有副本：剩下的只会是没删净的，留着会被当成副本写的
         let files = files_naming(&dir.join(&udid), &origin)?; // 出错时这台没有说明指着，下次清理会删
         if files.is_empty() {
             // 启动过的模拟器一定有文件写着自己的 UDID：找不到就是数据不全，或系统换了写法、aq 认不出来
             return Err(format!("nothing in the seed names {origin}: its data is incomplete or in a format aq does not know"));
         }
         Ok(Record { build: rt.build.clone(), udid, origin, files, fails: 0, why: String::new() })
+    }
+
+    /// 借给人之前先自己试一台：打开几个系统 App，看有没有写到做种子那台的旧目录里。会串就在说明里记成放一边。
+    /// App 打不开也算没做成：什么都没写，看不出好坏。
+    fn check_seed(&self, root: &Path, name: &str, mut rec: Record) -> Result<Record, String> {
+        let udid = self.copy_and_boot(root, &rec, name, false)?;
+        let opened = CHECK_APPS.iter().try_for_each(|app| self.call(&["launch", &udid, app], 150).map(|_| ()));
+        if opened.is_ok() {
+            let ms = std::env::var("AQ_T_SEED_CHECK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(CHECK_MS);
+            std::thread::sleep(Duration::from_millis(ms));
+        }
+        let gone = self.delete(&udid); // 删失败由按名字的对账兜底
+        if self.retire_if_leaking(&mut rec) {
+            if gone.is_ok() {
+                self.remove_leaked(&rec.origin); // 只有刚删掉的那台用过，不用留
+            }
+            return Ok(rec); // 已经看到串了，后面的 App 打没打开都不影响结论
+        }
+        opened.map_err(|e| format!("the trial copy could not open an app: {e}"))?;
+        gone?; // 途中被取消的借用，试的那台已被清理进程删掉，没看完
+        Ok(rec)
     }
 
     fn copy_and_boot(&self, root: &Path, rec: &Record, name: &str, slim: bool) -> Result<String, String> {
@@ -239,24 +294,28 @@ impl SimCtl {
 
     /// 做种子的那台早已删掉，它的目录又出现，说明有副本照着没换掉的 UDID 在往那里写。
     /// 有 device.plist 的是真设备（删它时失败了），不算。
-    fn leaked_dir(&self, r: &Record) -> Option<PathBuf> {
-        let dir = self.devices.join(&r.origin);
-        (is_udid(&r.origin) && dir.is_dir() && !dir.join("device.plist").exists()).then_some(dir)
+    fn leaked_dir(&self, origin: &str) -> Option<PathBuf> {
+        let dir = self.devices.join(origin);
+        (is_udid(origin) && dir.is_dir() && !dir.join("device.plist").exists()).then_some(dir)
     }
 
-    /// 副本会串数据的种子放一边。目录先留着：借出去的副本可能正在用，等种子被清掉时一起删。
-    fn retire_if_leaking(&self, path: &Path, r: &mut Record) -> bool {
-        if seeds::set_aside(r.fails) || self.leaked_dir(r).is_none() {
+    /// 从这台做的种子复制出来的副本，有没有在串数据。
+    pub fn shares_data(&self, origin: &str) -> bool {
+        self.leaked_dir(origin).is_some()
+    }
+
+    /// 副本会串数据的种子放一边，返回这次有没有改；由调用方写回说明。目录先留着：借出去的副本可能正在用，等种子被清掉时一起删。
+    fn retire_if_leaking(&self, r: &mut Record) -> bool {
+        if seeds::set_aside(r.fails) || !self.shares_data(&r.origin) {
             return false;
         }
         r.fails = seeds::MAX_FAILS;
         r.why = format!("its copies share data in the folder of {}, the simulator it was made from", r.origin);
-        let _ = save(path, r); // 记不下只是下次再查一遍
         true
     }
 
-    fn remove_leaked(&self, r: &Record) {
-        if let Some(dir) = self.leaked_dir(r) {
+    fn remove_leaked(&self, origin: &str) {
+        if let Some(dir) = self.leaked_dir(origin) {
             let _ = std::fs::remove_dir_all(dir); // 删不掉只是多占地方，不再有副本从这台种子来
         }
     }
@@ -277,8 +336,9 @@ impl SimCtl {
         }
     }
 
-    /// 清理种子：该删的（`aq_core::seeds`）和没有说明的；`keep` 为 false（开关关了，或磁盘低于底线）时全删。返回删了哪些和原因。
-    pub fn sweep_seeds(&self, root: &Path, keep: bool) -> Vec<String> {
+    /// 清理种子：该删的（`aq_core::seeds`）和没有说明的；`keep` 为 false（开关关了，或磁盘低于底线）时全删。
+    /// `in_use`：从这台做的种子复制的副本还有借着的；串了数据又还借着的先不删，旧目录里是它们正在用的数据。返回删了哪些和原因。
+    pub fn sweep_seeds(&self, root: &Path, keep: bool, in_use: &dyn Fn(&str) -> bool) -> Vec<String> {
         if !root.exists() {
             return vec![];
         }
@@ -286,7 +346,8 @@ impl SimCtl {
         let mut notes = vec![];
         for (p, mut rec) in records(root) {
             if let Some(r) = rec.as_mut().filter(|_| keep) {
-                if self.retire_if_leaking(&p, r) {
+                if self.retire_if_leaking(r) {
+                    let _ = save(&p, r); // 记不下只是下次再查一遍
                     notes.push(format!("seed simulator {} set aside for a day: {}", r.udid, r.why));
                 }
             }
@@ -297,9 +358,12 @@ impl SimCtl {
                 None => Some("its record is unreadable"),
             };
             let Some(why) = why else { continue };
+            if rec.as_ref().is_some_and(|r| self.shares_data(&r.origin) && in_use(&r.origin)) {
+                continue; // 归还后的下一次清理再删
+            }
             if std::fs::remove_file(&p).is_ok() {
                 if let Some(r) = &rec {
-                    self.remove_leaked(r);
+                    self.remove_leaked(&r.origin);
                 }
                 notes.push(format!("seed simulator {} deleted: {why}", rec.map(|r| r.udid).unwrap_or_default()));
             }

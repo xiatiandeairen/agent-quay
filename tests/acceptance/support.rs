@@ -227,6 +227,7 @@ impl Env {
             .env("AQ_T_POLL_MS", "100")
             .env("AQ_T_KILL_GRACE_MS", "1000")
             .env("AQ_T_SIMGC_S", "1")
+            .env("AQ_T_SEED_CHECK_MS", "0")
             .env("TMPDIR", self.dir.path());
         for (k, v) in self.extra.borrow().iter() {
             c.env(k, v);

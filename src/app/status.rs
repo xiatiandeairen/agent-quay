@@ -60,7 +60,7 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(Vec<Value>, i32)> {
     for h in aq_store::active_holds(store.conn())? {
         let devs = view::hold_devices(store.conn(), &h.id)?;
         let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
-        view::annotate_slim(&mut v, &ctx.slim_devices(&h.id), false); // 列全机时只标出来，说明在单独查时给
+        view::annotate_devices(&mut v, &ctx.device_marks(&h.id), false); // 列全机时只标出来，说明在单独查时给
         out.push(v);
     }
     for v in out.iter_mut().skip(1) {
@@ -76,7 +76,11 @@ fn one(ctx: &Ctx, store: &Store, id: &str, soonest: Option<i64>) -> AppResult<(V
     if let Some(h) = aq_store::get_hold(store.conn(), id)? {
         let devs = view::hold_devices(store.conn(), id)?;
         let mut v = view::hold_json(&h, &devs, ctx.expires_in_s(&h));
-        view::annotate_slim(&mut v, &ctx.slim_devices(id), true);
+        let marks = ctx.device_marks(id);
+        view::annotate_devices(&mut v, &marks, true);
+        if h.status.is_terminal() && !marks.shared.is_empty() {
+            view::warn_shared_data(&mut v); // 已经没有设备列表可标
+        }
         if h.status == HoldStatus::Held {
             let gone = missing_devices(ctx, store, id)?;
             if !gone.is_empty() {

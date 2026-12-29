@@ -32,6 +32,13 @@ pub struct SimCtl {
     pub seeds: Option<PathBuf>,
 }
 
+/// 要建一台什么样的。
+struct Want<'a> {
+    model: &'a str,
+    /// 不从种子复制。
+    fresh: bool,
+}
+
 impl SimCtl {
     pub fn from_env(model: &str, slim: bool, seeds: Option<PathBuf>) -> SimCtl {
         let cmd = std::env::var("AQ_SIMCTL").map(|s| vec![s]).unwrap_or_else(|_| vec!["xcrun".into(), "simctl".into()]);
@@ -50,19 +57,21 @@ impl SimCtl {
     }
 
     /// 要一台启动好的：有种子就复制，没有种子目录、或复制没做成就新建。`note` 记下做了种子，或为什么没用上。
-    fn make(&self, name: &str, model: &str, rt: &Rt, slim: bool, note: &mut Option<String>) -> Result<String, String> {
-        if let Some(root) = &self.seeds {
+    fn make(&self, name: &str, spec: &Want, rt: &Rt, slim: bool, note: &mut Option<String>) -> Result<Created, String> {
+        let made = |id, cloned| Created { id, slim, cloned, fell_back: None, seed: None };
+        let model = spec.model;
+        if let (Some(root), false) = (&self.seeds, spec.fresh) {
             match self.copy_seed(root, name, model, rt, slim) {
-                Ok((id, made)) => {
-                    *note = made.or(note.take());
-                    return Ok(id);
+                Ok(c) => {
+                    *note = c.note.or(note.take());
+                    return Ok(made(c.udid, Some(c.origin)));
                 }
                 Err(why) => {
                     note.get_or_insert(format!("not copied from a seed ({why}); created a new simulator instead"));
                 }
             }
         }
-        self.fresh(name, model, rt, slim)
+        self.fresh(name, model, rt, slim).map(|id| made(id, None))
     }
 
     /// 新建并启动一台。`slim` 时启动前写关停名单，启动后读回确认。出错时删掉半成品。
@@ -278,16 +287,16 @@ impl Simulator for SimCtl {
         let rt = self.pick_runtime(spec).map_err(|e| match e {
             SpecError::Unfit(m) | SpecError::Tool(m) => m,
         })?;
-        let model = spec.model.as_deref().unwrap_or(&self.model);
+        let want = Want { model: spec.model.as_deref().unwrap_or(&self.model), fresh: spec.fresh };
         let (mut fell_back, mut seed) = (None, None);
         if self.slim && !spec.stock {
-            match self.make(name, model, &rt, true, &mut seed) {
-                Ok(id) => return Ok(Created { id, slim: true, fell_back, seed }),
+            match self.make(name, &want, &rt, true, &mut seed) {
+                Ok(c) => return Ok(Created { seed, ..c }),
                 Err(e) => fell_back = Some(e),
             }
         }
-        let id = self.make(name, model, &rt, false, &mut seed)?;
-        Ok(Created { id, slim: false, fell_back, seed })
+        let c = self.make(name, &want, &rt, false, &mut seed)?;
+        Ok(Created { fell_back, seed, ..c })
     }
 
     fn delete(&self, udid: &str) -> Result<(), String> {

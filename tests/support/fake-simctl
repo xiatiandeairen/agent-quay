@@ -4,7 +4,7 @@
 # ignore_slim 存在时像不认这个文件的系统一样一个都不关，partial_slim 存在时少关一个，fail_slim_boot 存在时带名单的启动失败。
 # 数据目录：设了 $AQ_SIM_ROOT（验收环境，HOME 是临时目录）时，启动会像真的一样把自己的 UDID 写进数据文件和符号链接；
 # clone 要求来源已关机，原样复制数据，不改里面的 UDID；`--set <目录>` 下的设备不出现在 devices/ 里。
-# no_udid 存在时数据里不写 UDID，fail_clone 存在时复制失败，fail_clone_half 存在时建了设备、复制到一半失败（像磁盘写满），bad_wal 存在时数据里有一个并不回去的 WAL，fail_copy_boot 存在时复制出来的启动失败；$FAKE_SIM_CLONE_SECS 是复制到一半停多久。
+# fail_launch 存在时打不开 App，odd_udid 存在时数据里有一处用 aq 认不出的写法写着 UDID，no_udid 存在时数据里不写 UDID，fail_clone 存在时复制失败，fail_clone_half 存在时建了设备、复制到一半失败（像磁盘写满），bad_wal 存在时数据里有一个并不回去的 WAL，fail_copy_boot 存在时复制出来的启动失败；$FAKE_SIM_CLONE_SECS 是复制到一半停多久。
 D="${FAKE_SIM_DIR:?FAKE_SIM_DIR 未设置}"
 mkdir -p "$D/devices"
 echo "$*" >> "$D/calls.log"
@@ -57,6 +57,7 @@ case "$1" in
         printf '/Devices/%s/' "$2" | iconv -t UTF-16LE > "$d/wide.db"
         echo "$2" > "$d/var/db/lsd/com.apple.LaunchServices-1.csstore"
         ln -s "$d/plain.db" "$d/link"
+        [ -e "$D/odd_udid" ] && echo "$2" | rev > "$d/odd.db"
         [ -e "$D/bad_wal" ] && { echo "not a database, long enough to be read as one" > "$d/b.db"; echo "/Devices/$2/" > "$d/b.db-wal"; }
         [ -e "$D/with_wal" ] && printf '%s\n' "PRAGMA journal_mode=WAL;" "CREATE TABLE t(p);" "INSERT INTO t VALUES('/Devices/$2/');" \
           ".shell cp '$d/w.db' '$d/v.db'" ".shell cp '$d/w.db-wal' '$d/v.db-wal'" | /usr/bin/sqlite3 "$d/w.db" >/dev/null
@@ -78,6 +79,11 @@ case "$1" in
     echo "disabled services = {"
     [ -e "$D/off/$2" ] && sed 's/.*/	"&" => disabled/' "$D/off/$2"
     echo "}" ;;
+  launch)
+    [ -e "$D/fail_launch" ] && [ "$3" != com.apple.mobilesafari ] && { echo "fake: launch failed" >&2; exit 1; }
+    # App 照数据里写的路径写文件：漏换了 UDID 就写进别的设备目录
+    d="$HOMESET/$2/data"; u="$2"; [ -e "$d/odd.db" ] && u=$(rev < "$d/odd.db")
+    mkdir -p "$HOMESET/$u/data/Library/Caches"; echo "$3" > "$HOMESET/$u/data/Library/Caches/$3"; echo "$3: 1" ;;
   shutdown) rm -f "$D/booted/$2"; exit 0 ;;
   delete)
     if [ "$SET" != "$HOMESET" ]; then [ -d "$SET/$2/data" ] || { echo "no such device" >&2; exit 1; }; rm -rf "${SET:?}/$2"; exit 0; fi
