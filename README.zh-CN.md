@@ -4,10 +4,10 @@
 
 # aq
 
-**给同一台 Mac 上并行工作的多个 AI agent 会话用的本机排队和设备借还工具。**
+**几个 AI agent 会话共用一台 Mac，要用的东西都从同一本账里分。**
 
-编译轮流跑，不再把机器拖进内存换页；<br>
-模拟器、真机和测试账号一次只借给一个 agent。
+编译、模拟器、真机、浏览器和测试账号，统一记账、统一分配；<br>
+每条命令要多少，按它以前实际用了多少来算，不用自己定数。
 
 [![Release](https://img.shields.io/github/v/release/xiatiandeairen/agent-quay?color=2b7bb9)](https://github.com/xiatiandeairen/agent-quay/releases)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#许可证)
@@ -24,13 +24,24 @@
 
 <br>
 
-![三个 agent 调用 aq：两次相同的编译只跑一次、共用结果，测试排队等那一个重任务名额](assets/demo.gif)
+```console
+$ aq run --wait 0 -- ./build.sh                     # agent A
+$ aq run --wait 0 -- ./test.sh                      # agent B
+$ aq hold ios-sim --account alice --wait 0          # agent C
+$ aq status --human
+tasks      running 2   queued 0
+resources  CPU 100%   mem 100%   disk 91%   phones 0%   simulators 0
+ex_01mb0zp7hm…  running     ./build.sh
+    booked heavy false mem 1458MB  timeout 1800s  estimate from measurements
+ex_01mb0zp7wf…  running     ./test.sh
+    booked heavy false mem 1455MB  timeout 1800s  estimate from measurements
+hd_01mb0zp7zh…  waiting   devices   accounts alice
 
-<sub>aq 调用都是真实的，`build.sh` 和 `test.sh` 代替重型编译，空等已剪掉。</sub>
+$ aq status hd_01mb0zp7zh… --wait 90                # agent C 接着等
+{"id":"hd_01mb0zp7zh…","status":"held","devices":[{"type":"ios-sim","id":"45302788-…"}],"accounts":["alice"],"expires_in_s":3599}
+```
 
-<sub>带英文旁白的版本（请开声音）：</sub>
-
-https://github.com/user-attachments/assets/5c49a39e-a1cd-4911-aa79-5034b4ac880d
+<sub>aq 0.8.0 的真实输出，id、路径和几行内容已删减。为了演示，预算设成 4 GB，`build.sh` 和 `test.sh` 只占内存。编译和测试占满预算时，借模拟器和账号的 agent 等着；内存空出来后自动借到。</sub>
 
 ## 目录
 
@@ -49,19 +60,22 @@ https://github.com/user-attachments/assets/5c49a39e-a1cd-4911-aa79-5034b4ac880d
 
 ## 为什么需要 aq
 
-多个 agent 会话（Claude Code、Codex 等）在同一台机器上干活时，各自决定什么时候编译、跑测试、开模拟器，结果一起挤上来，机器被拖垮，模拟器和测试账号互相覆盖。`aq` 是 agent 改用的一条命令：
+多个 agent 会话（Claude Code、Codex 等）在同一台机器上干活时，各自决定什么时候编译、跑测试、开模拟器，谁也看不到别人占了多少，结果一起挤上来，机器被拖垮，模拟器和测试账号互相覆盖。`aq` 是 agent 改用的一条命令，替它们记同一本账：
 
 | 问题 | aq 怎么做 |
 | --- | --- |
+| 编译和模拟器抢的是同一份内存，却没人合起来算 | 两样记进同一份内存预算：编译占满时，借模拟器的等着，反过来也一样 |
 | 几个编译同时跑，内存换页拖垮机器 | 按剩余内存和磁盘放行重任务，默认同时最多 2 个；macOS 报内存压力时，要内存的先排队，历来又小又快的命令除外；新命令按同类命令的历史记账 |
 | 抢同一台模拟器、真机或测试账号 | 一次只借给一个会话；模拟器每次新建、一台一台启动、归还即删，默认每 8G 内存最多一台 |
 | agent 写循环反复查结果 | 一条命令等结果，返回结构化状态 |
 
-aq 按需使用：只调度经它提交的任务，不拦截任何其他命令。
+aq 按需使用：只调度经它提交的任务，不拦截任何其他命令。Docker 容器、常驻服务、git 分支和工作目录都不归它管。
+
+一条命令第一次跑时，aq 还没有它的用量，会直接放行。几个 agent 同一时刻都跑新的重命令，这第一次可能会撞在一起；之后按实测的用量记账。
 
 ## 特性
 
-- **不用申报资源。** 每条命令要多少 CPU、内存，按它在同一仓库里的历史实测来估。
+- **不用自己定数。** 每条命令要多少 CPU、内存，按它在同一仓库里的历史实测来估。
 - **每次借都是新设备。** iOS 模拟器和 Android 模拟器每次借用时新建、归还即删，浏览器会话也一样。
 - **自用手机不会被借走。** 真机只借配置里登记过的。
 - **自动收尾。** 借用者已退出或闲置的设备会被收回；runner 崩溃不会留下执行到一半的命令。
@@ -82,7 +96,7 @@ brew install xiatiandeairen/tap/aq
 /plugin install agent-quay@agent-quay
 ```
 
-完成后，agent 会用 `aq run -- <编译或测试>`、`aq hold ios-sim` 代替直接调用 `xcodebuild`、`simctl`。想看它们在干什么，另开一个终端运行 `aq status --top`。
+完成后，agent 会用 `aq run -- <编译或测试>`、`aq hold ios-sim` 代替直接调用 `xcodebuild`、`simctl`。想看它们在干什么，另开一个终端运行 `aq status --top`。头几次编译看不到排队是正常的：aq 要先量出它们用多少。
 
 其他 agent 请把 [`skills/agent-quay/SKILL.md`](skills/agent-quay/SKILL.md) 交给它，例如在 `AGENTS.md` 里引用这个文件。
 

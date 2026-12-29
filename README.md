@@ -4,10 +4,10 @@
 
 # aq
 
-**A local queue and device lender for parallel AI agent sessions on one Mac.**
+**One ledger for everything parallel AI agent sessions share on a Mac.**
 
-Builds take turns instead of swapping the machine to death,<br>
-and simulators, devices and test accounts go to one agent at a time.
+Builds, simulators, phones, browsers and test accounts are handed out from the same books.<br>
+How much a command needs comes from what it used before, so you don't have to work out limits.
 
 [![Release](https://img.shields.io/github/v/release/xiatiandeairen/agent-quay?color=2b7bb9)](https://github.com/xiatiandeairen/agent-quay/releases)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#license)
@@ -24,13 +24,24 @@ English · [简体中文](README.zh-CN.md)
 
 <br>
 
-![Three agents call aq: two identical builds run once and share the result, then the tests wait for the one heavy slot](assets/demo.gif)
+```console
+$ aq run --wait 0 -- ./build.sh                     # agent A
+$ aq run --wait 0 -- ./test.sh                      # agent B
+$ aq hold ios-sim --account alice --wait 0          # agent C
+$ aq status --human
+tasks      running 2   queued 0
+resources  CPU 100%   mem 100%   disk 91%   phones 0%   simulators 0
+ex_01mb0zp7hm…  running     ./build.sh
+    booked heavy false mem 1458MB  timeout 1800s  estimate from measurements
+ex_01mb0zp7wf…  running     ./test.sh
+    booked heavy false mem 1455MB  timeout 1800s  estimate from measurements
+hd_01mb0zp7zh…  waiting   devices   accounts alice
 
-<sub>Real aq calls; `build.sh` and `test.sh` stand in for heavy builds, and idle waits are cut.</sub>
+$ aq status hd_01mb0zp7zh… --wait 90                # agent C keeps waiting
+{"id":"hd_01mb0zp7zh…","status":"held","devices":[{"type":"ios-sim","id":"45302788-…"}],"accounts":["alice"],"expires_in_s":3599}
+```
 
-<sub>With narration (sound on):</sub>
-
-https://github.com/user-attachments/assets/5c49a39e-a1cd-4911-aa79-5034b4ac880d
+<sub>Real output from aq 0.8.0; ids, paths and a few lines are cut. The budget was set to 4 GB for the demo, and `build.sh` and `test.sh` only hold memory. The simulator and the account were lent once memory was free again.</sub>
 
 ## Contents
 
@@ -49,19 +60,22 @@ https://github.com/user-attachments/assets/5c49a39e-a1cd-4911-aa79-5034b4ac880d
 
 ## Why aq
 
-When several agent sessions (Claude Code, Codex, …) work on the same machine, each one decides on its own to build, test or boot a simulator. They pile up, the Mac thrashes, and simulators and test accounts get overwritten by each other. `aq` is a single command the agents call instead:
+When several agent sessions (Claude Code, Codex, …) work on the same machine, each one decides on its own to build, test or boot a simulator. None of them sees what the others are using, so they pile up, the Mac thrashes, and simulators and test accounts get overwritten by each other. `aq` is a single command the agents call instead, and it keeps one set of books for all of them:
 
 | Problem | What aq does |
 | --- | --- |
+| Builds and simulators eat the same memory, and nobody adds it up | Books both against one memory budget: a simulator waits while builds fill it, and the other way round |
 | Several builds at once swap the machine to death | Admits heavy tasks by free memory and disk, at most 2 at a time by default; holds everything that needs memory while macOS reports memory pressure, except commands that have always been small and quick; a new command is booked from the history of similar commands |
 | Agents fight over the same simulator, device or test account | Lends each one to a single session; simulators are fresh copies, deleted on return, booted one at a time, at most one per 8 GB of RAM by default |
 | Agents poll in loops waiting for results | One command waits and returns a structured status |
 
-aq is opt-in: it schedules only what agents submit through it and never blocks other commands.
+aq is opt-in: it schedules only what agents submit through it and never blocks other commands. It does not manage Docker containers, long-running servers, git branches or working copies.
+
+The first run of a command starts right away, because aq has no numbers for it yet. If several agents start new, heavy commands at the same moment, those first runs can overlap; later runs are booked by what was measured.
 
 ## Features
 
-- **No manifests to write.** Each command's CPU and memory needs are measured from its past runs in the same repository.
+- **No limits to work out.** Each command's CPU and memory needs are measured from its past runs in the same repository.
 - **Fresh devices per borrow.** iOS simulators and Android emulators are created for each hold and deleted on return; browser sessions too.
 - **Your phone stays yours.** Real devices are lent only if you list them in the config.
 - **Self-cleaning.** Devices whose borrower is gone or idle are reclaimed; a crashed runner never leaves a half-started command behind.
@@ -82,7 +96,7 @@ brew install xiatiandeairen/tap/aq
 /plugin install agent-quay@agent-quay
 ```
 
-That's it: agents now run `aq run -- <build or test>` and `aq hold ios-sim` instead of calling `xcodebuild` or `simctl` directly. To watch them, run `aq status --top` in a spare terminal.
+That's it: agents now run `aq run -- <build or test>` and `aq hold ios-sim` instead of calling `xcodebuild` or `simctl` directly. To watch them, run `aq status --top` in a spare terminal. Don't expect a queue on the first builds: aq measures them first.
 
 For other agents, point them at [`skills/agent-quay/SKILL.md`](skills/agent-quay/SKILL.md), for example by referencing it from your `AGENTS.md`.
 

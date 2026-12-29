@@ -1,6 +1,6 @@
 {
   "name": "agent-quay",
-  "description": "aq: a local queue and device lender for parallel AI agent sessions on one Mac",
+  "description": "aq: one ledger for everything parallel AI agent sessions share on a Mac",
   "owner": {
     "name": "xiatiandeairen",
     "url": "https://github.com/xiatiandeairen"
@@ -9,7 +9,7 @@
     {
       "name": "agent-quay",
       "source": "./",
-      "description": "Queue heavy builds and tests and lend simulators, devices and test accounts to parallel agent sessions",
+      "description": "Queue heavy builds and tests, and lend simulators, devices, browsers and test accounts, from one ledger",
       "category": "development",
       "tags": ["parallel-agents", "ios", "android", "build-queue"]
     }
