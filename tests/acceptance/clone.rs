@@ -65,10 +65,14 @@ fn off_by_default() {
 fn first_hold_makes_a_seed_and_the_next_ones_only_copy() {
     let e = env();
     let (_, a) = hold(&e, "ios-sim");
-    assert_eq!((calls(&e, "create"), calls(&e, "clone"), seeds(&e).len(), e.sims().len()), (1, 2, 1, 1), "做种子的那台已删");
+    assert_eq!(
+        (calls(&e, "create"), calls(&e, "clone"), seeds(&e).len(), e.sims().len()),
+        (1, 3, 1, 1),
+        "做种子、试用、借出各复制一次；做种子和试用的已删"
+    );
     assert!(e.aq_log().contains("made a seed simulator for iPhone 17 Pro on iOS 27.2"), "{}", e.aq_log());
     let (_, b) = hold(&e, "ios-sim");
-    assert_eq!((calls(&e, "create"), calls(&e, "clone"), seeds(&e).len(), e.sims().len()), (1, 3, 1, 2));
+    assert_eq!((calls(&e, "create"), calls(&e, "clone"), seeds(&e).len(), e.sims().len()), (1, 4, 1, 2));
     assert_ne!(a, b);
     hold(&e, "ios-sim@26.2:iPhone 16 Pro");
     assert_eq!((calls(&e, "create"), seeds(&e).len()), (2, 2), "别的机型和版本各有自己的种子");

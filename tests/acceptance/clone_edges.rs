@@ -77,13 +77,14 @@ fn releasing_while_the_seed_is_made_leaves_no_broken_seed() {
 #[test]
 fn a_seed_whose_copies_share_data_is_set_aside_and_cleaned_up() {
     let e = env();
-    hold(&e, "ios-sim");
+    let (first, _) = hold(&e, "ios-sim");
     let leak = origin_dir(&e);
     assert!(!leak.exists());
     std::fs::create_dir_all(leak.join("data")).unwrap();
     let (_, u) = hold(&e, "ios-sim");
     assert!(!copied(&e, &u) && e.aq_log().contains("its copies share data"), "{}", e.aq_log());
     assert!(leak.exists(), "借出去的副本可能还在用");
+    e.aq(&["release", &first]);
     age(&e, 1);
     assert!(swept(&e, || !leak.exists() && seeds(&e).is_empty()));
 }
