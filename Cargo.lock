@@ -105,6 +105,7 @@ dependencies = [
  "etcetera",
  "is-ai-agent",
  "libc",
+ "memchr",
  "serde",
  "serde_json",
  "tempfile",

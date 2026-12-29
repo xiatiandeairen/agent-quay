@@ -87,6 +87,10 @@ impl Dirs {
     pub fn slim_file(&self, hold_id: &str) -> PathBuf {
         self.holds.join(format!("{hold_id}.slim"))
     }
+    /// iOS 模拟器的种子和它们的说明；没开 `clone_sims` 过就没有这个目录。
+    pub fn sim_seeds(&self) -> PathBuf {
+        self.state.join("sim-seeds")
+    }
     pub fn used_file(&self, hold_id: &str) -> PathBuf {
         self.holds.join(format!("{hold_id}.used"))
     }

@@ -21,6 +21,8 @@ pub struct Config {
     pub trial_runs: bool,
     /// 借出的 iOS 模拟器关掉一批后台服务，少占内存（`aq_sys::sim::slim`）。默认关。
     pub slim_sims: bool,
+    /// 借出的 iOS 模拟器从做好的种子复制，不每次新建（`aq_sys::sim::seed`）。默认关。
+    pub clone_sims: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -33,6 +35,7 @@ struct Raw {
     nice: Option<i64>,
     trial_runs: Option<bool>,
     slim_sims: Option<bool>,
+    clone_sims: Option<bool>,
     #[serde(rename = "ios-sim")]
     ios_sim: Option<Sim>,
     #[serde(rename = "android-emu")]
@@ -134,6 +137,7 @@ impl Config {
             nice: nice as i32,
             trial_runs: raw.trial_runs.unwrap_or(false),
             slim_sims: raw.slim_sims.unwrap_or(false),
+            clone_sims: raw.clone_sims.unwrap_or(false),
         })
     }
 }

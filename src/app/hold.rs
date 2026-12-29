@@ -248,6 +248,9 @@ fn create_sims(ctx: &Ctx, h: &HoldRow, devs: &[(DeviceType, Option<String>)]) ->
                 if let Some(why) = dev.fell_back {
                     ctx.log_note(&h.id, &format!("slim simulator not made ({why}); lending a stock one, {}", dev.id));
                 }
+                if let Some(note) = dev.seed {
+                    ctx.log_note(&h.id, &note);
+                }
                 made.push((seq, *t, dev.id));
             }
             Err(e) => return Err((made, e)),

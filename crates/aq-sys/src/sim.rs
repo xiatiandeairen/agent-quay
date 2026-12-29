@@ -1,10 +1,13 @@
 //! iOS 模拟器（xcrun simctl）。借时按指定的版本、机型（不写取最新运行时、配置机型）新建 aq-<账本标识>-<借用id>-<序号> 并启动，还时关机删除。
 //! 删设备时一并删掉它在 ~/Library/Logs/CoreSimulator 下的日志目录，和 aq 给它写的关停名单。
 //! 配置 `slim_sims` 开着时，第一次启动前写好关停名单，启动后读回确认（见 slim.rs）；没做成就删掉重建一台完整的。
+//! 配置 `clone_sims` 开着时，先试着从种子复制一台（见 seed.rs），没做成就照常新建。
 //! 验收测试用 AQ_SIMCTL 指向假 simctl 脚本（可注入创建失败）。
 //! android-emu 一期未实现：真实记录里没有 Android 用法，借用时返回 device_error。
 
+mod seed;
 pub mod slim;
+mod udid;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -23,40 +26,66 @@ pub struct SimCtl {
     pub slim: bool,
     /// 模拟器运行目录所在处（`slim::ROOT`）。
     pub root: PathBuf,
+    /// 默认设备目录 `~/Library/Developer/CoreSimulator/Devices`。
+    pub devices: PathBuf,
+    /// 种子放在哪；None 时一律新建。
+    pub seeds: Option<PathBuf>,
 }
 
 impl SimCtl {
-    pub fn from_env(model: &str, slim: bool) -> SimCtl {
+    pub fn from_env(model: &str, slim: bool, seeds: Option<PathBuf>) -> SimCtl {
         let cmd = std::env::var("AQ_SIMCTL").map(|s| vec![s]).unwrap_or_else(|_| vec!["xcrun".into(), "simctl".into()]);
         let root = std::env::var_os("AQ_SIM_ROOT").map_or_else(|| slim::ROOT.into(), PathBuf::from);
-        SimCtl { cmd, model: model.to_string(), slim, root }
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let devices = home.join("Library/Developer/CoreSimulator/Devices");
+        SimCtl { cmd, model: model.to_string(), slim, root, devices, seeds }
     }
 
     fn call(&self, args: &[&str], secs: u64) -> Result<String, String> {
+        // 验收测试用它缩短超时，试 simctl 卡住的情形
+        let secs = std::env::var("AQ_T_SIMCTL_S").ok().and_then(|v| v.parse().ok()).map_or(secs, |cap: u64| secs.min(cap));
         let mut argv = self.cmd.clone();
         argv.extend(args.iter().map(|s| s.to_string()));
         ok_text(&Call { argv: &argv, cwd: None, env: &[], stdin: None, timeout: Duration::from_secs(secs) })
     }
 
-    /// 新建并启动一台。`slim` 时启动前写关停名单，启动后读回确认。出错时删掉半成品。
-    fn make(&self, name: &str, model: &str, rt: &str, slim: bool) -> Result<String, String> {
-        let udid = self.call(&["create", name, model, rt], 120)?.trim().to_string();
-        if udid.is_empty() {
-            return Err("simctl create returned no UDID".into());
+    /// 要一台启动好的：有种子就复制，没有种子目录、或复制没做成就新建。`note` 记下做了种子，或为什么没用上。
+    fn make(&self, name: &str, model: &str, rt: &Rt, slim: bool, note: &mut Option<String>) -> Result<String, String> {
+        if let Some(root) = &self.seeds {
+            match self.copy_seed(root, name, model, rt, slim) {
+                Ok((id, made)) => {
+                    *note = made.or(note.take());
+                    return Ok(id);
+                }
+                Err(why) => {
+                    note.get_or_insert(format!("not copied from a seed ({why}); created a new simulator instead"));
+                }
+            }
         }
-        if let Err(e) = self.start(&udid, slim) {
+        self.fresh(name, model, rt, slim)
+    }
+
+    /// 新建并启动一台。`slim` 时启动前写关停名单，启动后读回确认。出错时删掉半成品。
+    fn fresh(&self, name: &str, model: &str, rt: &Rt, slim: bool) -> Result<String, String> {
+        let udid = udid_of(&self.call(&["create", name, model, &rt.identifier], 120)?, "create")?;
+        if let Err(e) = self.boot(&udid, slim).and_then(|()| self.confirm(&udid, slim)) {
             let _ = self.delete(&udid); // 半成品立即删；删失败由本账本的定期对账兜底
             return Err(e);
         }
         Ok(udid)
     }
 
-    fn start(&self, udid: &str, slim: bool) -> Result<(), String> {
+    /// 启动并等到可用；`slim` 时启动前写关停名单。
+    fn boot(&self, udid: &str, slim: bool) -> Result<(), String> {
         if slim {
             slim::write(&self.root, udid)?;
         }
         self.call(&["boot", udid], 180)?;
-        self.call(&["bootstatus", udid, "-b"], 300)?;
+        self.call(&["bootstatus", udid, "-b"], 300).map(|_| ())
+    }
+
+    /// 要精简的，读回确认真的关掉了。
+    fn confirm(&self, udid: &str, slim: bool) -> Result<(), String> {
         if slim {
             slim::confirm(&self.call(&["spawn", udid, "launchctl", "print-disabled", "system"], 60)?)?;
         }
@@ -86,10 +115,10 @@ impl SimCtl {
 
     /// 按写的版本、机型（不写的取最新、配置机型）挑运行时，组合不了时说明缺什么。
     /// 同一版本有只为单一机型准备的运行时（如 iOS-27-2-iPhone19-4）时，选支持机型最多的通用那个。
-    fn pick_runtime(&self, spec: &DeviceSpec) -> Result<String, SpecError> {
+    fn pick_runtime(&self, spec: &DeviceSpec) -> Result<Rt, SpecError> {
         let all = self.ios_runtimes().map_err(SpecError::Tool)?;
         match pick(&all, spec, &self.model) {
-            Ok(r) => Ok(r.identifier.clone()),
+            Ok(r) => Ok(r.clone()),
             Err(Miss::Version(m)) => Err(SpecError::Unfit(m)),
             Err(Miss::Model(cands)) => {
                 let types = self.device_types().map_err(SpecError::Tool)?;
@@ -99,15 +128,17 @@ impl SimCtl {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct DevType {
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Rt {
     identifier: String,
     version: String,
+    #[serde(rename = "buildversion", default)]
+    build: String,
     #[serde(rename = "isAvailable", default)]
     is_available: bool,
     #[serde(default)]
@@ -218,6 +249,15 @@ fn is_udid(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
+/// 从 simctl 的输出里取新设备的 UDID；之后要拿它拼路径，不像 UDID 的不要。
+fn udid_of(out: &str, what: &str) -> Result<String, String> {
+    let id = out.trim();
+    if !is_udid(id) {
+        return Err(format!("simctl {what} returned no UDID"));
+    }
+    Ok(id.to_string())
+}
+
 /// simctl delete 不删 ~/Library/Logs/CoreSimulator/<udid>（每台约 100K，会一直累积），删设备后顺手删掉。
 fn remove_log_dir(udid: &str) {
     let Ok(home) = std::env::var("HOME") else { return };
@@ -239,14 +279,15 @@ impl Simulator for SimCtl {
             SpecError::Unfit(m) | SpecError::Tool(m) => m,
         })?;
         let model = spec.model.as_deref().unwrap_or(&self.model);
-        let mut fell_back = None;
+        let (mut fell_back, mut seed) = (None, None);
         if self.slim && !spec.stock {
-            match self.make(name, model, &rt, true) {
-                Ok(id) => return Ok(Created { id, slim: true, fell_back }),
+            match self.make(name, model, &rt, true, &mut seed) {
+                Ok(id) => return Ok(Created { id, slim: true, fell_back, seed }),
                 Err(e) => fell_back = Some(e),
             }
         }
-        Ok(Created { id: self.make(name, model, &rt, false)?, slim: false, fell_back })
+        let id = self.make(name, model, &rt, false, &mut seed)?;
+        Ok(Created { id, slim: false, fell_back, seed })
     }
 
     fn delete(&self, udid: &str) -> Result<(), String> {

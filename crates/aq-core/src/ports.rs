@@ -67,11 +67,13 @@ pub struct Created {
     pub slim: bool,
     /// 本该精简、没做成而给了完整设备的原因，写进 aq.log。
     pub fell_back: Option<String>,
+    /// 这次做了种子，或该从种子复制却没做成的原因，写进 aq.log。
+    pub seed: Option<String>,
 }
 
 impl From<String> for Created {
     fn from(id: String) -> Created {
-        Created { id, slim: false, fell_back: None }
+        Created { id, slim: false, fell_back: None, seed: None }
     }
 }
 

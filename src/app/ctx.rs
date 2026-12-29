@@ -168,7 +168,8 @@ impl Ctx {
     }
 
     pub fn sim(&self) -> SimCtl {
-        SimCtl::from_env(&self.config.ios_sim_model, self.config.slim_sims)
+        let seeds = self.config.clone_sims.then(|| self.dirs.sim_seeds());
+        SimCtl::from_env(&self.config.ios_sim_model, self.config.slim_sims, seeds)
     }
 
     pub fn emu(&self) -> aq_sys::emu::Emulator {

@@ -2,9 +2,15 @@
 # 验收用假 simctl。状态目录 $FAKE_SIM_DIR：devices/<udid> 内容为名字；fail_create、fail_boot 存在时注入失败；calls.log 记录每次调用；$FAKE_SIM_MAX 是最多能建几台。
 # 关停名单：启动那一刻读 $AQ_SIM_ROOT 下这台的 disabled.plist（启动后再写不算），print-disabled 照着报；
 # ignore_slim 存在时像不认这个文件的系统一样一个都不关，partial_slim 存在时少关一个，fail_slim_boot 存在时带名单的启动失败。
+# 数据目录：设了 $AQ_SIM_ROOT（验收环境，HOME 是临时目录）时，启动会像真的一样把自己的 UDID 写进数据文件和符号链接；
+# clone 要求来源已关机，原样复制数据，不改里面的 UDID；`--set <目录>` 下的设备不出现在 devices/ 里。
+# no_udid 存在时数据里不写 UDID，fail_clone 存在时复制失败，fail_clone_half 存在时建了设备、复制到一半失败（像磁盘写满），bad_wal 存在时数据里有一个并不回去的 WAL，fail_copy_boot 存在时复制出来的启动失败；$FAKE_SIM_CLONE_SECS 是复制到一半停多久。
 D="${FAKE_SIM_DIR:?FAKE_SIM_DIR 未设置}"
 mkdir -p "$D/devices"
 echo "$*" >> "$D/calls.log"
+HOMESET="$HOME/Library/Developer/CoreSimulator/Devices"
+SET="$HOMESET"
+if [ "$1" = --set ]; then SET="$2"; shift 2; fi
 case "$1" in
   list)
     if [ "$2" = runtimes ]; then
@@ -12,7 +18,7 @@ case "$1" in
       # $FAKE_SIM_ONLY=26.2 时只报 26.2（模拟只装了一个版本的机器）
       r26='{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-2","version":"26.2","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone 17 Pro"},{"name":"iPhone 17 Pro Max"},{"name":"iPhone Air"},{"name":"iPhone 16 Pro"}]}'
       if [ "$FAKE_SIM_ONLY" = 26.2 ]; then echo "{\"runtimes\":[$r26]}"; else
-      echo '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-2","version":"26.2","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone 17 Pro"},{"name":"iPhone 17 Pro Max"},{"name":"iPhone Air"},{"name":"iPhone 16 Pro"}]},{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2","version":"27.2","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone 18 Pro"},{"name":"iPhone 17 Pro"},{"name":"iPhone 17 Pro Max"},{"name":"iPhone Air"},{"name":"iPhone 16 Pro"}]},{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4","version":"27.2","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone Duo"}]}]}'
+      echo '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-2","version":"26.2","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone 17 Pro"},{"name":"iPhone 17 Pro Max"},{"name":"iPhone Air"},{"name":"iPhone 16 Pro"}]},{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2","version":"27.2","buildversion":"'"${FAKE_SIM_BUILD:-24B1}"'","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone 18 Pro"},{"name":"iPhone 17 Pro"},{"name":"iPhone 17 Pro Max"},{"name":"iPhone Air"},{"name":"iPhone 16 Pro"}]},{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4","version":"27.2","buildversion":"'"${FAKE_SIM_BUILD:-24B1}"'","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"name":"iPhone Duo"}]}]}'
       fi
     elif [ "$2" = devicetypes ]; then
       # Xcode 认识的机型和能跑的系统版本范围；iPhone 8 被 iOS 17 起淘汰
@@ -40,13 +46,42 @@ case "$1" in
       mkdir -p "$D/off"; sed -n 's|.*<key>\(.*\)</key>.*|\1|p' "$L" > "$D/off/$2"
       [ -e "$D/partial_slim" ] && sed -i '' 1d "$D/off/$2"
     fi
+    [ -e "$D/fail_copy_boot" ] && [ -e "$D/cloned/$2" ] && { echo "fake: copy boot failed" >&2; exit 1; }
+    if [ "$1" = boot ] && [ -n "$AQ_SIM_ROOT" ]; then
+      mkdir -p "$D/booted"; : > "$D/booted/$2"
+      d="$HOMESET/$2/data"
+      if [ ! -e "$d/first-boot" ]; then
+        mkdir -p "$d/var/db/lsd"; echo done > "$d/first-boot"
+        [ -e "$D/no_udid" ] && exit 0
+        echo "path=/Devices/$2/data/x" > "$d/plain.db"
+        printf '/Devices/%s/' "$2" | iconv -t UTF-16LE > "$d/wide.db"
+        echo "$2" > "$d/var/db/lsd/com.apple.LaunchServices-1.csstore"
+        ln -s "$d/plain.db" "$d/link"
+        [ -e "$D/bad_wal" ] && { echo "not a database, long enough to be read as one" > "$d/b.db"; echo "/Devices/$2/" > "$d/b.db-wal"; }
+        [ -e "$D/with_wal" ] && printf '%s\n' "PRAGMA journal_mode=WAL;" "CREATE TABLE t(p);" "INSERT INTO t VALUES('/Devices/$2/');" \
+          ".shell cp '$d/w.db' '$d/v.db'" ".shell cp '$d/w.db-wal' '$d/v.db-wal'" | /usr/bin/sqlite3 "$d/w.db" >/dev/null
+      fi
+    fi
     exit 0 ;;
+  clone)
+    [ -e "$D/fail_clone" ] && { echo "fake: clone failed" >&2; exit 1; }
+    [ -e "$D/booted/$2" ] && { echo "fake: cannot clone a booted device" >&2; exit 1; }
+    [ -d "$SET/$2" ] || { echo "fake: no such device" >&2; exit 1; }
+    u=$(uuidgen); to="${4:-$SET}"
+    [ "$to" = "$HOMESET" ] && { echo "$3" > "$D/devices/$u"; mkdir -p "$D/cloned"; : > "$D/cloned/$u"; }
+    mkdir -p "$to/$u"
+    [ -n "$FAKE_SIM_CLONE_SECS" ] && sleep "$FAKE_SIM_CLONE_SECS"
+    [ -e "$D/fail_clone_half" ] && { mkdir -p "$to/$u/data"; echo "fake: no space left on device" >&2; exit 1; }
+    cp -R "$SET/$2/data" "$to/$u/data"; echo "$u" ;;
   spawn)
     [ "$3 $4 $5" = "launchctl print-disabled system" ] || { echo "fake-simctl: unknown spawn $*" >&2; exit 2; }
     echo "disabled services = {"
     [ -e "$D/off/$2" ] && sed 's/.*/	"&" => disabled/' "$D/off/$2"
     echo "}" ;;
-  shutdown) exit 0 ;;
-  delete) [ -e "$D/devices/$2" ] || { echo "no such device" >&2; exit 1; }; rm -f "$D/devices/$2" ;;
+  shutdown) rm -f "$D/booted/$2"; exit 0 ;;
+  delete)
+    if [ "$SET" != "$HOMESET" ]; then [ -d "$SET/$2/data" ] || { echo "no such device" >&2; exit 1; }; rm -rf "${SET:?}/$2"; exit 0; fi
+    [ -n "$AQ_SIM_ROOT" ] && rm -rf "${HOMESET:?}/$2"
+    [ -e "$D/devices/$2" ] || { echo "no such device" >&2; exit 1; }; rm -f "$D/devices/$2" ;;
   *) echo "fake-simctl: unknown $1" >&2; exit 2 ;;
 esac

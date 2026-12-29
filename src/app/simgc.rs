@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use aq_core::model::{DeviceType, HoldStatus};
-use aq_core::ports::{Locks, Simulator};
+use aq_core::ports::{Locks, Simulator, SysRes};
 use aq_store::Store;
 use aq_sys::lock::inheritable;
 
@@ -54,7 +54,20 @@ pub fn run(ctx: &Ctx, store: &mut Store) -> AppResult<()> {
             reconcile(ctx, store, t, b.as_ref())?;
         }
     }
+    sweep_seeds(ctx);
     Ok(())
+}
+
+/// 清掉用不上的种子。开关关着也清：可能是开着时做的。
+fn sweep_seeds(ctx: &Ctx) {
+    let root = ctx.dirs.sim_seeds();
+    if !root.exists() {
+        return;
+    }
+    let keep = ctx.config.clone_sims && ctx.sys.sample().disk_free_mb >= ctx.config.cap.disk_floor_mb;
+    for note in ctx.sim().sweep_seeds(&root, keep) {
+        ctx.log_note("seeds", &note);
+    }
 }
 
 /// 日志里怎么称呼这类设备。

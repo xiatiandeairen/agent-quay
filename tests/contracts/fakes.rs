@@ -107,6 +107,8 @@ pub fn simctl_adapter() -> aq_sys::sim::SimCtl {
         model: "iPhone 17 Pro".into(),
         slim: false,
         root: aq_sys::sim::slim::ROOT.into(),
+        devices: Default::default(),
+        seeds: None,
     }
 }
 

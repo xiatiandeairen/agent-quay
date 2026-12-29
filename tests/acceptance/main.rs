@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod android;
 mod browser;
+mod clone;
+mod clone_edges;
 mod dbflow;
 mod depends;
 mod estimate;

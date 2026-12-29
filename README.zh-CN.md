@@ -191,7 +191,8 @@ disk_floor = "50G"       # 磁盘至少保留这么多
 nice = 10                # aq 启动的进程的 CPU 优先级（0～20，0 不降）
 trial_runs = false       # 试验：内存不够时，分不出大小的命令一次放一条先跑起来，按实际用量记账
 slim_sims = false        # 试验：借出的 iOS 模拟器关掉约 100 个后台服务（目前两次并排实测，内存占用都约是完整的一半）。提醒事项、小组件、实时活动、Spotlight 索引、HealthKit、WatchConnectivity 在上面用不了；要完整的写 `aq hold ios-sim+stock`
-# 换回旧版 aq 之前，先删掉 slim_sims 这一行，写的是 false 也要删：旧版不认识的配置项一律拒绝，所有 aq 命令都会报错
+clone_sims = false       # 试验：第一次借某个机型和系统版本时留一台启动过的种子，之后从它复制，不再每次新建。每台种子占几百 MB 到 2G，14 天没用、磁盘低于 disk_floor 或关掉开关时自动删
+# 换回旧版 aq 之前，先删掉 slim_sims 和 clone_sims 这两行，写的是 false 也要删：旧版不认识的配置项一律拒绝，所有 aq 命令都会报错。开过 clone_sims 的先改成 false，等 aq.log 里写了种子已删再换，旧版不会清理种子
 
 [ios-sim]
 model = "iPhone 17 Pro"   # 默认机型；单次借用可以用 ios-sim:<机型> 换别的
@@ -228,7 +229,7 @@ aq 只运行 agent 让它运行的东西：
 - `aq run`：轮到时在独立的进程会话里运行给定的命令。
 - 以 `agb`（[agent-build](https://github.com/xiatiandeairen/agent-build)）开头的命令：先运行 `agb slots for …`，问它要用哪个编译槽，这一步不编译。`agb` 答不上来时照常放行。
 - 代码指纹：在执行目录运行只读的 `git` 命令（`rev-parse`、`diff HEAD`、`ls-files`、`submodule status`），用来判断命令运行期间代码有没有变。
-- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器（开着 `slim_sims` 时，第一次启动前还在 `/private/var/tmp` 下写这台模拟器的 launchd 关停名单，启动后读回核对，删模拟器时一并删掉）；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
+- `aq hold`：用 `xcrun simctl` 新建、启动、删除模拟器（开着 `slim_sims` 时，第一次启动前还在 `/private/var/tmp` 下写这台模拟器的 launchd 关停名单，启动后读回核对，删模拟器时一并删掉；开着 `clone_sims` 时，在 aq 的状态目录里留一台关着的种子，借出时复制它，并在第一次启动前把副本数据里种子的 UDID 改成副本自己的，数据库里没合并的 WAL 用系统自带的 `sqlite3` 合并）；用 Android SDK 的 `avdmanager`、`emulator` 和 `adb` 为每次借用新建、启动、删除一个 AVD（放在 aq 的状态目录里）；用只读的 `xcrun devicectl list devices` 和 `adb devices -l` 查找真机；用 `agent-browser` 开关浏览器会话。借 `desktop` 只发一个会话名。
 
 ## 隐私
 

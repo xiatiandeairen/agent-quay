@@ -191,7 +191,8 @@ disk_floor = "50G"       # keep at least this much disk free
 nice = 10                # CPU priority of everything aq starts (0-20, 0 = off)
 trial_runs = false       # experimental: when memory is short, start commands of unknown size one at a time and book what they really use
 slim_sims = false        # experimental: lend iOS simulators with about 100 background services off (about half the memory of a full one in the two side-by-side samples so far). Reminders, widgets, Live Activities, Spotlight indexing, HealthKit and WatchConnectivity do not work on them; `aq hold ios-sim+stock` still gives a full one
-# Before going back to an older aq, delete the slim_sims line, even if it says false: older versions refuse keys they do not know, and then every aq command fails
+clone_sims = false       # experimental: the first loan of a model and iOS version keeps a booted-once seed, and later loans are copied from it instead of created from scratch. A seed takes a few hundred MB to 2G; it is deleted after 14 days unused, when the disk is below disk_floor, or when this is off
+# Before going back to an older aq, delete the slim_sims and clone_sims lines, even if they say false: older versions refuse keys they do not know, and then every aq command fails. If clone_sims was on, set it to false first and wait until aq.log says the seeds are deleted: older versions do not clean them up
 
 [ios-sim]
 model = "iPhone 17 Pro"   # default model; a hold can ask for another with ios-sim:<model>
@@ -228,7 +229,7 @@ aq only runs what an agent asks it to:
 - `aq run`: the given command, in its own process session, once there is room for it.
 - A command that starts with `agb` ([agent-build](https://github.com/xiatiandeairen/agent-build)): `agb slots for …` first, to learn which build slot it needs. It builds nothing. If `agb` cannot answer, the command is let through as usual.
 - Code fingerprint: read-only `git` commands (`rev-parse`, `diff HEAD`, `ls-files`, `submodule status`) in the working directory, to tell whether the code changed while a command ran.
-- `aq hold`: `xcrun simctl` to create, boot and delete simulators (with `slim_sims`, aq also writes the simulator's launchd disable list under `/private/var/tmp` before the first boot, reads it back, and removes it with the simulator); the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
+- `aq hold`: `xcrun simctl` to create, boot and delete simulators (with `slim_sims`, aq also writes the simulator's launchd disable list under `/private/var/tmp` before the first boot, reads it back, and removes it with the simulator; with `clone_sims`, aq keeps a shut-down seed simulator in its state directory, copies it for each loan, replaces the seed's UDID in the copy's data before the first boot, and flushes leftover database WALs with the system `sqlite3`); the Android SDK `avdmanager`, `emulator` and `adb` to create, run and delete one AVD per emulator hold (kept under aq's state directory); read-only `xcrun devicectl list devices` and `adb devices -l` to find real devices; `agent-browser` to open and close browser sessions. A `desktop` hold only hands out a session name.
 
 ## Privacy
 
