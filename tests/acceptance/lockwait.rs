@@ -98,7 +98,8 @@ fn timeout_is_enforced_while_the_lock_is_held() {
     let e = Env::new();
     e.env("AQ_T_HEAVY_WINDOW_S", "1").env("AQ_T_TIMEOUT_MIN_S", "4").env("AQ_T_TIMEOUT_MAX_S", "4");
     let pid = e.path("pid");
-    let sh = format!("echo $$ > {}; for i in 1 2 3 4 5 6; do yes > /dev/null & done; wait", pid.display());
+    // 占核的进程到 20 秒自己退出：aq 没停掉它们时（这条测试失败），不能一直占着机器
+    let sh = format!("echo $$ > {}; for i in 1 2 3 4 5 6; do perl -e 'alarm 20; 1 while 1' & done; wait", pid.display());
     let r = e.aq(&["run", "--wait", "0", "--", "sh", "-c", &sh]);
     assert!(until(10, || std::fs::read_to_string(&pid).is_ok_and(|s| s.ends_with('\n'))));
     let alive =
