@@ -89,6 +89,66 @@ fn android_serial_in_process_args_counts_as_use() {
     assert!(until(10, || e.emus().is_empty()));
 }
 
+/// 跑一条列进程要多花 ms 毫秒的 aq 命令，不等。
+fn slow_scan(e: &Env, ms: u64, args: &[&str]) -> std::process::Child {
+    let mut c = e.command(args);
+    c.env("AQ_TEST_SCAN_MS", ms.to_string()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped());
+    c.spawn().unwrap()
+}
+
+#[test]
+fn slow_process_scan_does_not_hold_the_ledger_lock() {
+    let e = Env::new();
+    assert_eq!(e.aq(&["hold", "ios-sim"]).status(), "held");
+    let scan = slow_scan(&e, 8000, &["status"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    let t = Instant::now();
+    let r = e.aq(&["run", "--", "true"]);
+    assert_eq!(r.status(), "ok", "{}", r.stdout);
+    let took = t.elapsed();
+    assert_eq!(parse(scan.wait_with_output().unwrap()).code, 0);
+    assert!(took < Duration::from_secs(5), "别人在慢慢列进程时，照样能提交：用了 {took:?}");
+}
+
+/// 列完进程要等很久才拿到写锁：等的时候设备可能又有人用了，这次不按闲置收回，下次检查再看。
+#[test]
+fn stale_process_scan_never_reclaims_as_idle() {
+    let e = Env::new();
+    e.env("AQ_T_IDLE_RECLAIM_S", "3");
+    let h = e.aq(&["hold", "ios-sim"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    let udid = h.one()["devices"][0]["id"].as_str().unwrap().to_string();
+    let c = e.db();
+    c.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let check = e.spawn(&["status", &h.id()]); // 列进程时没人用，然后等锁
+    std::thread::sleep(Duration::from_secs(4));
+    let mut user = e.using_device(&udid);
+    std::thread::sleep(Duration::from_secs(3));
+    c.execute_batch("ROLLBACK").unwrap();
+    let r = parse(check.wait_with_output().unwrap());
+    let now = e.aq(&["status", &h.id()]);
+    let _ = user.kill();
+    let _ = user.wait();
+    assert_eq!((r.status(), now.status()), ("held", "held"), "{}", e.aq_log());
+}
+
+/// 列进程本身就花了很久：读过的进程之后可能又有新的人用，也不算数。
+#[test]
+fn user_arriving_during_a_slow_scan_is_not_missed() {
+    let e = Env::new();
+    e.env("AQ_T_IDLE_RECLAIM_S", "3");
+    let h = e.aq(&["hold", "ios-sim"]);
+    assert_eq!(h.status(), "held", "{}", h.stdout);
+    let udid = h.one()["devices"][0]["id"].as_str().unwrap().to_string();
+    let check = slow_scan(&e, 6000, &["status", &h.id()]);
+    std::thread::sleep(Duration::from_secs(3));
+    let mut user = e.using_device(&udid);
+    let r = parse(check.wait_with_output().unwrap());
+    let _ = user.kill();
+    let _ = user.wait();
+    assert_eq!(r.status(), "held", "{}", e.aq_log());
+}
+
 // P1 一次进程探测（列全部进程、标 aq 后代、判定一台设备）的耗时，只记录不断言；`-- --nocapture` 看输出
 #[test]
 fn probe_cost_is_recorded() {

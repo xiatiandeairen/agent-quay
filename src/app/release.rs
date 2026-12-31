@@ -13,8 +13,8 @@ use super::error::{AppError, AppResult};
 use super::{check, view};
 
 pub fn release(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)> {
-    let (h, changed, from) = store.tx(|c| {
-        check::check_in(ctx, c, None)?;
+    let (h, changed, from) = check::tx(store, |c, seen| {
+        check::check_in(ctx, c, seen, None)?;
         let h = aq_store::get_hold(c, id)?.ok_or_else(|| AppError::Usage(format!("no such hold: {id}")))?;
         let changed = aq_store::end_hold(c, id, HoldStatus::Released, ctx.now())?;
         let h2 = aq_store::get_hold(c, id)?.unwrap_or(h.clone());
@@ -37,8 +37,8 @@ pub fn release(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)
 /// 撤销：排队中的直接 cancelled；运行中的写入撤销请求后最多等「宽限期 + 5 秒」，等到终态再返回（5、6）。
 /// runner 已不在、命令还在跑时没人处理撤销请求，由 cancel 自己终止进程组。
 pub fn cancel(ctx: &Ctx, store: &mut Store, id: &str) -> AppResult<(Value, i32)> {
-    let e = store.tx(|c| {
-        check::check_in(ctx, c, None)?;
+    let e = check::tx(store, |c, seen| {
+        check::check_in(ctx, c, seen, None)?;
         let e = aq_store::get_exec(c, id)?.ok_or_else(|| AppError::Usage(format!("no such execution: {id}")))?;
         match e.status {
             ExecStatus::Queued if aq_store::cancel_queued(c, id, ctx.now())? => {

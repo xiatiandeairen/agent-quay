@@ -14,6 +14,7 @@ use aq_sys::lock::inheritable;
 use super::ctx::{timed, Ctx};
 use super::error::{AppError, AppResult};
 use super::spawn;
+use super::usage::InUse;
 
 /// 检查结果；`self_id` 自己的锁不探测（自己持有）。
 pub struct Checked {
@@ -27,7 +28,7 @@ pub(crate) fn mtime_ms(p: &std::path::Path) -> Option<i64> {
     m.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as i64)
 }
 
-fn probe(ctx: &Ctx, s: &Snapshot, self_id: Option<&str>, guards: &mut HashMap<String, File>) -> AppResult<Probes> {
+fn probe(ctx: &Ctx, s: &Snapshot, (self_id, seen): (Option<&str>, &InUse), guards: &mut HashMap<String, File>) -> AppResult<Probes> {
     let mut p = Probes { sys: ctx.sys.sample(), ..Probes::default() };
     ctx.track_pressure(p.sys.mem_tight());
     let mut try_runner = |id: &str| -> AppResult<bool> {
@@ -70,7 +71,8 @@ fn probe(ctx: &Ctx, s: &Snapshot, self_id: Option<&str>, guards: &mut HashMap<St
             _ => {}
         }
     }
-    p.in_use = super::usage::in_use(s);
+    p.in_use = seen.holds.clone();
+    p.in_use_stale = seen.stale;
     Ok(p)
 }
 
@@ -135,13 +137,19 @@ fn note_outgrown(ctx: &Ctx, s: &Snapshot, p: &Probes) {
     }
 }
 
+/// 开一个要做检查的事务：先看好哪些设备有人在用，再拿写锁。
+pub fn tx<T>(store: &mut aq_store::Store, f: impl FnOnce(&Conn, &InUse) -> AppResult<T>) -> AppResult<T> {
+    let seen = super::usage::look(store.conn())?;
+    store.tx(|c| f(c, &seen.locked()))
+}
+
 /// 在调用方已开的事务里做一次检查。
-pub fn check_in(ctx: &Ctx, c: &Conn, self_id: Option<&str>) -> AppResult<Checked> {
-    check_submitting(ctx, c, self_id, &[])
+pub fn check_in(ctx: &Ctx, c: &Conn, seen: &InUse, self_id: Option<&str>) -> AppResult<Checked> {
+    check_submitting(ctx, c, seen, self_id, &[])
 }
 
 /// 同 check_in；`submitting` 是同一事务里正要提交的 aq run 命令，参数带着借到的设备 id 时提交那一刻就算在用。
-pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: &[String]) -> AppResult<Checked> {
+pub fn check_submitting(ctx: &Ctx, c: &Conn, seen: &InUse, self_id: Option<&str>, submitting: &[String]) -> AppResult<Checked> {
     let mut snapshot = aq_store::snapshot(c, ctx.now())?;
     snapshot.submitting = submitting.to_vec();
     if ctx.config.trial_runs {
@@ -149,7 +157,7 @@ pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: 
     }
     snapshot.slots = slots(ctx, &snapshot);
     let mut guards = HashMap::new();
-    let probes = timed(&ctx.lock_spent.probing, || probe(ctx, &snapshot, self_id, &mut guards))?;
+    let probes = timed(&ctx.lock_spent.probing, || probe(ctx, &snapshot, (self_id, seen), &mut guards))?;
     note_outgrown(ctx, &snapshot, &probes);
     let plan = plan(&snapshot, &probes, &ctx.config.cap, &ctx.limits);
     let mut reclaimed = false;
@@ -180,5 +188,5 @@ pub fn check_late(ctx: &Ctx, store: &mut aq_store::Store) -> AppResult<Option<Ch
 
 /// 单独开一个事务做检查（status、cancel、release 开头用）。
 pub fn check(ctx: &Ctx, store: &mut aq_store::Store) -> AppResult<Checked> {
-    store.tx(|c| check_in(ctx, c, None))
+    tx(store, |c, seen| check_in(ctx, c, seen, None))
 }

@@ -35,8 +35,8 @@ fn not_waiting(c: &Conn, id: &str) -> AppResult<AppError> {
 }
 
 pub fn first(ctx: &Ctx, store: &mut Store, id: &str, undo: bool) -> AppResult<(Value, i32)> {
-    let done = store.tx(|c| {
-        check::check_in(ctx, c, None)?;
+    let done = check::tx(store, |c, seen| {
+        check::check_in(ctx, c, seen, None)?;
         match move_in(ctx, c, id, undo) {
             // 拒绝时什么都没写；事务照常提交，否则上面检查收回的借用跟着回滚
             Err(e @ AppError::Usage(_)) => Ok(Err(e)),

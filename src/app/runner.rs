@@ -11,6 +11,7 @@ use aq_sys::spawn::{spawn_gated, Gate, Launch};
 use super::ctx::{timed, Ctx};
 use super::error::{AppError, AppResult};
 use super::monitor::{watch, Outcome};
+use super::usage::InUse;
 use super::waited::Waited;
 use super::{check, estimate};
 
@@ -53,8 +54,8 @@ fn evaluate(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<()>> 
     Ok(Some(()))
 }
 
-fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
-    let ck = check::check_in(ctx, c, Some(&e.id))?;
+fn try_start(ctx: &Ctx, c: &aq_store::Conn, seen: &InUse, e: &ExecRow) -> AppResult<Step> {
+    let ck = check::check_in(ctx, c, seen, Some(&e.id))?;
     let Some(now_row) = aq_store::get_exec(c, &e.id)? else { return Ok(Step::Stop) };
     if now_row.status != ExecStatus::Queued {
         return Ok(Step::Stop);
@@ -105,7 +106,7 @@ fn queue(ctx: &Ctx, store: &mut Store, e: &ExecRow) -> AppResult<Option<Gate>> {
     let mut round = 0;
     let mut waited = Waited::default();
     loop {
-        match store.tx(|c| try_start(ctx, c, e))? {
+        match check::tx(store, |c, seen| try_start(ctx, c, seen, e))? {
             Step::Started(mut g, via) => {
                 crash_point("after_commit");
                 g.open().map_err(AppError::Fatal)?;

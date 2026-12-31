@@ -133,8 +133,8 @@ pub fn hold(ctx: &Ctx, store: &mut Store, a: &HoldArgs) -> AppResult<(Value, i32
     }
     let who = owner(ctx);
     let id = super::run::new_id("hd");
-    let lock = store.tx(|c| {
-        check::check_in(ctx, c, None)?;
+    let lock = check::tx(store, |c, seen| {
+        check::check_in(ctx, c, seen, None)?;
         aq_store::insert_hold(c, &NewHold { id: &id, request: &req, owner: who, requested_at: ctx.now() })?;
         let lock = aq_sys::lock::try_lock_path(&ctx.dirs.lock_file(&id)).map_err(AppError::Fatal)?;
         lock.ok_or_else(|| AppError::Fatal(format!("lock of the new hold is taken: {id}")))
@@ -194,8 +194,8 @@ fn allocate(ctx: &Ctx, store: &mut Store, h: &HoldRow) -> AppResult<Option<Picke
     let mut round = 0;
     let mut waited = Waited::default();
     loop {
-        let r: Round = store.tx(|c| {
-            let ck = check::check_in(ctx, c, Some(&h.id))?;
+        let r: Round = check::tx(store, |c, seen| {
+            let ck = check::check_in(ctx, c, seen, Some(&h.id))?;
             let now = aq_store::get_hold(c, &h.id)?;
             if now.map(|x| x.status) != Some(HoldStatus::Waiting) {
                 return Ok::<_, AppError>(Ok(None));

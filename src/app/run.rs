@@ -54,8 +54,8 @@ fn locate(ctx: &Ctx, a: &RunArgs) -> AppResult<Located> {
 /// 提交：返回执行 id。先拿锁再提交，提交后再拉 runner：
 /// 检查永远不会把「刚拉起还没拿锁」的 runner 当成已消失；提交后、拉起前被杀，锁随进程释放，下次检查会重拉。
 fn submit(ctx: &Ctx, store: &mut Store, a: &RunArgs, l: &Located) -> AppResult<String> {
-    let (id, lock) = store.tx(|c| {
-        check::check_submitting(ctx, c, None, &a.argv)?;
+    let (id, lock) = check::tx(store, |c, seen| {
+        check::check_submitting(ctx, c, seen, None, &a.argv)?;
         let id = new_id("ex");
         let n = NewExec {
             id: &id,

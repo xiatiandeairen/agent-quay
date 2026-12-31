@@ -40,7 +40,7 @@ pub struct TrialRuns {
     pub largest_mb: i64,
 }
 
-/// 探测结果（app 层在事务里采集）。缺省视为「还活着/还在用」，宁可不收回也不误收回。
+/// 探测结果（app 层采集；除了 in_use 都在事务里）。缺省视为「还活着/还在用」，宁可不收回也不误收回。
 #[derive(Debug, Clone, Default)]
 pub struct Probes {
     /// runner 的锁拿得到 = runner 已不在。key 是执行或借用 id。
@@ -55,6 +55,8 @@ pub struct Probes {
     pub last_used_at: HashMap<String, i64>,
     /// 此刻探测到有 aq 之外的进程在用的借用 id（usage 模块判定）。
     pub in_use: HashSet<String>,
+    /// in_use 看得太早（看得慢，或之后等写锁等了很久）：没列在里面的说不准，这次不按闲置收回。
+    pub in_use_stale: bool,
     pub sys: SysSample,
 }
 
@@ -128,7 +130,7 @@ fn reclaim_reason(h: &HoldView, ids: &[&str], (s, p): (&Snapshot, &Probes), lim:
     // 只有浏览器、桌面会话的借用探测不到使用，不按闲置收回
     let probed = s.devices.iter().any(|d| d.hold_id == h.id && d.dtype.usage_probed());
     let last = p.last_used_at.get(&h.id).copied().unwrap_or(acquired);
-    (probed && !used && s.now_ms - last >= lim.idle_reclaim_ms).then_some(ReclaimReason::Idle)
+    (probed && !used && !p.in_use_stale && s.now_ms - last >= lim.idle_reclaim_ms).then_some(ReclaimReason::Idle)
 }
 
 fn reclaim_holds(s: &Snapshot, p: &Probes, lim: &Limits, out: &mut Vec<Action>) {

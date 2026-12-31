@@ -107,6 +107,14 @@ fn av_leases_bounded_never_used_idle_at_threshold() {
 }
 
 #[test]
+fn stale_scan_skips_idle_but_not_expiry() {
+    let p = Probes { in_use_stale: true, ..probes() };
+    assert!(actions(&one(50 * MIN, held_with("h", DeviceType::IosSim)), &p).is_empty(), "说不准有没有人用");
+    let due = actions(&one(60 * MIN, held_with("h", DeviceType::IosSim)), &p);
+    assert_eq!(due, [Action::Reclaim("h".into(), ReclaimReason::Expired)], "到了借期照收");
+}
+
+#[test]
 fn u3_idle_counts_from_last_use() {
     let mut p = probes();
     p.last_used_at.insert("h".into(), 20 * MIN);

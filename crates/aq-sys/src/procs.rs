@@ -1,6 +1,8 @@
 //! 进程探测（macOS libproc）：启动时间、进程组成员、常驻内存、父进程链。
 //! 判断进程是否还在时同时核对进程号和启动时间。
 
+use std::collections::{HashMap, HashSet};
+
 use aq_core::model::ProcId;
 use aq_core::ports::Procs;
 use aq_core::usage::ProcInfo;
@@ -114,7 +116,7 @@ fn pid_path(pid: i32) -> String {
 
 fn list_pids(kind: u32, arg: i64) -> Vec<i32> {
     let Ok(arg) = u32::try_from(arg) else { return vec![] };
-    // 全部进程时按系统给的数量再留余量；进程组、子进程 1024 个够用
+    // 全部进程时按系统给的数量再留余量；进程组 1024 个够用
     let cap = if kind == PROC_ALL_PIDS {
         // SAFETY: buffer 为空时只返回所需字节数。
         let need = unsafe { libc::proc_listpids(kind, arg, std::ptr::null_mut(), 0) };
@@ -141,16 +143,66 @@ pub fn group_members(pgid: i64) -> Vec<i32> {
 /// 进程组成员加上它们的所有后代（沿父进程号找）。xcodebuild 的 SWBBuildService 会另开进程组，
 /// 编译进程都在它下面，只看进程组会一核都测不到（实测）。
 pub fn tree_members(pgid: i64) -> Vec<i32> {
-    let mut seen: std::collections::HashSet<i32> = group_members(pgid).into_iter().collect();
-    let mut todo: Vec<i32> = seen.iter().copied().collect();
+    let Some(table) = proc_table() else { return walk_tree(group_members(pgid), |p| list_pids(PROC_PPID_ONLY, i64::from(p))) };
+    let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
+    for r in &table {
+        children.entry(r.ppid).or_default().push(r.pid);
+    }
+    let group = table.iter().filter(|r| i64::from(r.pgid) == pgid).map(|r| r.pid).collect();
+    walk_tree(group, |p| children.remove(&p).unwrap_or_default())
+}
+
+/// 从这几个进程出发，沿「子进程有哪些」找全所有后代。
+fn walk_tree(mut todo: Vec<i32>, mut children: impl FnMut(i32) -> Vec<i32>) -> Vec<i32> {
+    let mut seen: HashSet<i32> = todo.iter().copied().collect();
     while let Some(p) = todo.pop() {
-        for c in list_pids(PROC_PPID_ONLY, i64::from(p)) {
+        for c in children(p) {
             if seen.insert(c) {
                 todo.push(c);
             }
         }
     }
     seen.into_iter().collect()
+}
+
+/// 全机进程表里的一行。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Row {
+    pid: i32,
+    ppid: i32,
+    pgid: i32,
+}
+
+/// `struct kinfo_proc`（sys/sysctl.h，64 位）的长度和三个字段的位置；libc 没有定义它。
+const KINFO_LEN: usize = 648;
+const KINFO_PID: usize = 40;
+const KINFO_PPID: usize = 560;
+const KINFO_PGID: usize = 564;
+
+/// 一次系统调用读出全机进程表。逐个进程问「你的子进程有哪些」时，系统每次都要翻一遍全机进程：
+/// 61 个进程的树要 5 倍的 CPU 时间，机器被压到节能核上时中位 117～172 毫秒，而且是拿着账本写锁做的（2026-12-31）。
+/// 读不到为 None（有的沙箱只禁这一项），调用方退回逐个问。
+fn proc_table() -> Option<Vec<Row>> {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
+    for _ in 0..3 {
+        let mut need: libc::size_t = 0;
+        // SAFETY: buffer 为空时只返回所需字节数。
+        if unsafe { libc::sysctl(mib.as_mut_ptr(), 3, std::ptr::null_mut(), &raw mut need, std::ptr::null_mut(), 0) } != 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; need + KINFO_LEN * 128];
+        let mut size: libc::size_t = buf.len();
+        // SAFETY: buf 有 size 字节可写。
+        if unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &raw mut size, std::ptr::null_mut(), 0) } == 0 {
+            return Some(buf[..size.min(buf.len())].chunks_exact(KINFO_LEN).filter_map(row).collect());
+        } // 两次调用之间进程变多、放不下：重来
+    }
+    None
+}
+
+fn row(r: &[u8]) -> Option<Row> {
+    let at = |o: usize| r.get(o..o + 4).and_then(|b| b.try_into().ok()).map(i32::from_ne_bytes);
+    Some(Row { pid: at(KINFO_PID)?, ppid: at(KINFO_PPID)?, pgid: at(KINFO_PGID)? }).filter(|r| r.pid > 0)
 }
 
 /// 单个进程的常驻内存（字节）。
@@ -244,4 +296,49 @@ impl Procs for RealProcs {
 /// 本进程的启动时间。
 pub fn self_start_ms() -> i64 {
     RealProcs.start_time(std::process::id() as i64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 字段位置是手写的：和另一条系统接口逐个进程对。两次读取之间换了父进程、退出的不算，所以容许个别对不上。
+    #[test]
+    fn proc_table_agrees_with_proc_pidinfo() {
+        let table = proc_table().unwrap();
+        let known: Vec<(Row, Row)> = table
+            .iter()
+            .filter_map(|r| {
+                let i = bsdinfo(i64::from(r.pid))?;
+                Some((*r, Row { pid: i.pbi_pid as i32, ppid: i.pbi_ppid as i32, pgid: i.pbi_pgid as i32 }))
+            })
+            .collect();
+        let same = known.iter().filter(|(a, b)| a == b).count();
+        assert!(known.len() > 20 && same * 100 >= known.len() * 95, "{same}/{}", known.len());
+        assert!(table.iter().any(|r| i64::from(r.pid) == i64::from(std::process::id())), "有自己");
+    }
+
+    /// 一次读全机进程表，和读不到时退回的逐个问，找到的是同一批进程。
+    #[test]
+    fn both_ways_find_the_same_tree() {
+        use std::os::unix::process::CommandExt;
+        // 两个 cat 读着同一根管道，测完关掉管道就自己退出
+        let mut sh = std::process::Command::new("sh");
+        sh.args(["-c", "exec 3<&0; cat <&3 & cat <&3 & wait"]).stdin(std::process::Stdio::piped()).process_group(0);
+        let mut c = sh.spawn().unwrap();
+        let pg = i64::from(c.id());
+        let sorted = |mut v: Vec<i32>| {
+            v.sort_unstable();
+            v
+        };
+        let asking = || sorted(walk_tree(group_members(pg), |p| list_pids(PROC_PPID_ONLY, i64::from(p))));
+        let t = std::time::Instant::now();
+        while asking().len() < 3 && t.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let (a, b) = (asking(), sorted(tree_members(pg)));
+        let _ = c.wait(); // 会先关掉管道
+        assert_eq!(a.len(), 3);
+        assert_eq!(a, b);
+    }
 }
