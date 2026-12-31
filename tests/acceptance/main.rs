@@ -16,6 +16,7 @@ mod interface;
 mod inuse;
 mod lang;
 mod ledgers;
+mod lockwait;
 mod memory;
 mod protect;
 mod queue;

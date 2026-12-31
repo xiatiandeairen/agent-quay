@@ -87,6 +87,7 @@ fn fields_appear_only_when_applicable() {
 #[test]
 fn write_lock_held_over_5s_is_busy_and_unchanged() {
     let e = Env::new();
+    e.env("AQ_T_LOCK_WAIT_S", "5"); // 正式值 60 秒
     e.aq(&["status"]);
     let c = e.db();
     c.execute_batch("BEGIN IMMEDIATE").unwrap();

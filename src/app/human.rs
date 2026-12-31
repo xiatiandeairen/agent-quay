@@ -195,11 +195,11 @@ pub fn overview(ctx: &Ctx, store: &mut Store) -> AppResult<(String, i32)> {
 }
 
 pub fn objects(ctx: &Ctx, store: &mut Store, ids: &[String]) -> AppResult<String> {
-    let ck = check::check(ctx, store)?;
+    let admit = check::check_late(ctx, store)?.map(|ck| ck.plan.admit).unwrap_or_default(); // 拿不到锁：只是少说在等什么
     let mut s = String::new();
     for id in ids {
         if let Some(e) = aq_store::get_exec(store.conn(), id)? {
-            let _ = writeln!(s, "{}", exec_line(ctx, store, &e, &ck.plan.admit));
+            let _ = writeln!(s, "{}", exec_line(ctx, store, &e, &admit));
         } else if let Some(h) = aq_store::get_hold(store.conn(), id)? {
             let _ = writeln!(s, "{}", hold_line(ctx, store, &h)?);
         } else {

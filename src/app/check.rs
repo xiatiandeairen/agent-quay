@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
+use std::time::Duration;
 
 use aq_core::admit::{SysSample, SMALL_MEM_MB};
 use aq_core::check::{plan, Action, Plan, Probes, Snapshot, TrialRuns};
@@ -10,7 +11,7 @@ use aq_core::ports::{Locks, Procs, SysRes};
 use aq_store::Conn;
 use aq_sys::lock::inheritable;
 
-use super::ctx::Ctx;
+use super::ctx::{timed, Ctx};
 use super::error::{AppError, AppResult};
 use super::spawn;
 
@@ -87,7 +88,7 @@ fn apply(ctx: &Ctx, c: &Conn, a: &Action, guards: &mut HashMap<String, File>) ->
             }
             let Some(lock) = guards.remove(id) else { return Ok(false) };
             let fd = inheritable(&lock).map_err(AppError::Fatal)?;
-            spawn::runner(ctx, id, fd)?;
+            timed(&ctx.lock_spent.starting, || spawn::runner(ctx, id, fd))?;
             ctx.log_note(id, "runner was gone; restarted it, queue position kept");
         }
         Action::Reclaim(id, why) => {
@@ -148,7 +149,7 @@ pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: 
     }
     snapshot.slots = slots(ctx, &snapshot);
     let mut guards = HashMap::new();
-    let probes = probe(ctx, &snapshot, self_id, &mut guards)?;
+    let probes = timed(&ctx.lock_spent.probing, || probe(ctx, &snapshot, self_id, &mut guards))?;
     note_outgrown(ctx, &snapshot, &probes);
     let plan = plan(&snapshot, &probes, &ctx.config.cap, &ctx.limits);
     let mut reclaimed = false;
@@ -156,9 +157,25 @@ pub fn check_submitting(ctx: &Ctx, c: &Conn, self_id: Option<&str>, submitting: 
         reclaimed |= apply(ctx, c, a, &mut guards)?;
     }
     if reclaimed || !aq_store::orphan_sim_rows(c)?.is_empty() || super::simgc::due(ctx) {
-        super::simgc::kick(ctx)?;
+        timed(&ctx.lock_spent.starting, || super::simgc::kick(ctx))?;
     }
     Ok(Checked { plan, sys: probes.sys })
+}
+
+/// 已经等过一阵的前台命令，再拿写锁最多等这么久：加上之前等的，仍在 agent 单条命令的 2 分钟上限内。
+const LATE_LOCK_WAIT: Duration = Duration::from_secs(5);
+
+pub fn wait_less_from_now(ctx: &Ctx, store: &aq_store::Store) -> AppResult<()> {
+    Ok(store.wait_for_lock(LATE_LOCK_WAIT.min(ctx.tuning.lock_wait))?)
+}
+
+/// 给出结果前再检查一次，只为说清在等什么；拿不到写锁返回 None，不能因此丢掉已经查到的结果。
+pub fn check_late(ctx: &Ctx, store: &mut aq_store::Store) -> AppResult<Option<Checked>> {
+    wait_less_from_now(ctx, store)?;
+    match check(ctx, store) {
+        Err(AppError::Busy) => Ok(None),
+        r => r.map(Some),
+    }
 }
 
 /// 单独开一个事务做检查（status、cancel、release 开头用）。

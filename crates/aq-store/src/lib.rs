@@ -1,5 +1,5 @@
 //! aq-store：SQLite 账本。
-//! 每个连接：busy_timeout = 5000、foreign_keys = ON；建库时：journal_mode = WAL、synchronous = NORMAL。
+//! 每个连接：busy_timeout 打开时是 5000，之后由调用方按前台、后台改（`wait_for_lock`）；foreign_keys = ON；建库时：journal_mode = WAL、synchronous = NORMAL。
 //! 查询约定：列出进行中的执行分两次等值查询（先 running 再 queued），不写 status IN (...)。
 
 mod exec;
@@ -8,7 +8,7 @@ mod retention;
 mod snapshot;
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 
@@ -20,8 +20,8 @@ pub use rusqlite::ToSql;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    /// 等写锁超过 5 秒：reason=busy，退出码 1，数据未改。
-    #[error("database busy: waited over 5s for the write lock")]
+    /// 到时限还没拿到写锁：reason=busy，数据未改。
+    #[error("database busy: could not get the write lock in time")]
     Busy,
     #[error("database error: {0}")]
     Sql(String),
@@ -65,7 +65,11 @@ const fn schema_hash(b: &[u8]) -> i64 {
 pub struct Store {
     conn: Connection,
     rebuilt: bool,
+    on_unlock: Option<OnUnlock>,
 }
+
+/// 每次放开写锁后调用，参数是这次占了多久。
+type OnUnlock = Box<dyn Fn(Duration)>;
 
 impl Store {
     pub fn open(path: &Path) -> Result<Store> {
@@ -89,7 +93,7 @@ impl Store {
             }
             rebuilt = Self::rebuild(&mut conn)?;
         }
-        Ok(Store { conn, rebuilt })
+        Ok(Store { conn, rebuilt, on_unlock: None })
     }
 
     /// 已是 WAL 且结构是当前版本：直接用。
@@ -132,12 +136,24 @@ impl Store {
         &self.conn
     }
 
+    /// 之后拿写锁最多等这么久，到时报 `Busy`。
+    pub fn wait_for_lock(&self, max: Duration) -> Result<()> {
+        Ok(self.conn.busy_timeout(max)?)
+    }
+
+    pub fn on_unlock(&mut self, f: impl Fn(Duration) + 'static) {
+        self.on_unlock = Some(Box::new(f));
+    }
+
     /// 一个 BEGIN IMMEDIATE 事务：开事务 → 读快照 → 算动作 → 执行 → 提交。出错整体回滚。
     pub fn tx<T, E: From<StoreError>>(&mut self, f: impl FnOnce(&Connection) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(StoreError::from)?;
-        let out = f(&tx)?;
-        tx.commit().map_err(StoreError::from)?;
-        Ok(out)
+        let locked = Instant::now();
+        let out = f(&tx).and_then(|v| tx.commit().map(|()| v).map_err(|e| StoreError::from(e).into()));
+        if let Some(report) = &self.on_unlock {
+            report(locked.elapsed());
+        }
+        out
     }
 }
 

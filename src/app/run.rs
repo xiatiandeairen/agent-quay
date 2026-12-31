@@ -1,7 +1,7 @@
 //! aq run：定位 → 指纹 → 事务里检查、入队并拉起 runner → 等待。
 
 use std::os::unix::process::CommandExt;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use aq_core::ports::{Clock, Git};
 use aq_core::signature::{profile_key, signature, slot_query};
@@ -87,9 +87,7 @@ pub fn run(ctx: &Ctx, store: &mut Store, a: &RunArgs) -> AppResult<(Value, i32)>
     }
     let l = locate(ctx, a)?;
     let id = submit(ctx, store, a, &l)?;
-    let wait = Duration::from_secs(a.wait_s.unwrap_or(ctx.tuning.default_wait_s));
-    let (v, code) = wait_exec(ctx, store, &id, Instant::now() + wait)?;
-    Ok((v, code))
+    wait_exec(ctx, store, &id, ctx.deadline(a.wait_s))
 }
 
 /// 每隔 poll 读一次库，直到结束或到期限。

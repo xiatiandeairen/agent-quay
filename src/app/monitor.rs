@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use aq_core::cpu_watch::CpuWatch;
 use aq_core::model::ExecStatus;
 use aq_core::ports::{Clock, Procs};
-use aq_store::{ExecRow, Store};
+use aq_store::{ExecRow, Store, StoreError};
 use aq_sys::spawn::{group_empty, killpg, Exit, Gate, SIGKILL, SIGTERM};
 
 use super::ctx::Ctx;
@@ -67,8 +67,15 @@ fn terminate(ctx: &Ctx, gate: &mut Gate, pgid: i64) -> Option<Exit> {
 fn cpu_tick(ctx: &Ctx, store: &Store, e: &ExecRow, pgid: i64, w: &mut CpuWatch, light: &mut bool) -> AppResult<()> {
     w.observe(ctx.clock.uptime_ms(), &ctx.procs.group_cpu_ns(pgid));
     if *light && w.is_heavy() {
+        // 只短等写锁：等的时候没人核对超时和撤销。拿不到，下次采样再记
+        store.wait_for_lock(SAMPLE)?;
+        let marked = aq_store::mark_heavy(store.conn(), &e.id);
+        store.wait_for_lock(ctx.tuning.lock_wait)?;
+        if matches!(marked, Err(StoreError::Busy)) {
+            return Ok(());
+        }
         *light = false;
-        if aq_store::mark_heavy(store.conn(), &e.id)? {
+        if marked? {
             let cores = w.window_cores().unwrap_or(0.0);
             ctx.log_note(
                 &e.id,

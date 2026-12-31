@@ -8,7 +8,7 @@ use aq_core::ports::Procs;
 use aq_store::{ExecRow, Finish, Store};
 use aq_sys::spawn::{spawn_gated, Gate, Launch};
 
-use super::ctx::Ctx;
+use super::ctx::{timed, Ctx};
 use super::error::{AppError, AppResult};
 use super::monitor::{watch, Outcome};
 use super::waited::Waited;
@@ -68,7 +68,7 @@ fn try_start(ctx: &Ctx, c: &aq_store::Conn, e: &ExecRow) -> AppResult<Step> {
     let env = [("AQ_EXECUTION_ID", e.id.clone())];
     let launch = Launch { exe: &ctx.exe, argv: &e.argv, cwd: std::path::Path::new(&e.cwd), log: &log, env: &env, nice: ctx.config.nice };
     let now = ctx.now();
-    let gate = match spawn_gated(&launch) {
+    let gate = match timed(&ctx.lock_spent.starting, || spawn_gated(&launch)) {
         Ok(g) => g,
         Err(err) => {
             // 起不来（如执行目录已被删）：按命令找不到处理，failed 127，原因写进日志

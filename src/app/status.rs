@@ -1,6 +1,6 @@
 //! aq status。
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use aq_core::model::{exit, DeviceType, ExecStatus, HoldStatus, Reason};
 use aq_core::ports::SysRes;
@@ -176,7 +176,7 @@ fn missing_devices(ctx: &Ctx, store: &Store, hold_id: &str) -> AppResult<Vec<Str
 /// 带 id：逐个查；带 --wait 每隔 poll 查一次，直到全部结束或到期。退出码按优先级取最需要处理的。
 pub fn by_ids(ctx: &Ctx, store: &mut Store, ids: &[String], wait_s: Option<u64>) -> AppResult<(Vec<Value>, i32)> {
     let mut waiting = check::check(ctx, store)?.plan.admit;
-    let deadline = Instant::now() + Duration::from_secs(wait_s.unwrap_or(0));
+    let deadline = ctx.deadline(wait_s.or(Some(0)));
     let mut round = 0;
     loop {
         let soonest = soonest_free_s(ctx, store)?;
@@ -184,7 +184,10 @@ pub fn by_ids(ctx: &Ctx, store: &mut Store, ids: &[String], wait_s: Option<u64>)
         let done = rows.iter().all(|r| r.2);
         if done || Instant::now() >= deadline {
             if !done && round > 0 {
-                waiting = check::check(ctx, store)?.plan.admit; // 等了一阵还没结束：按最新一次检查报在等什么
+                // 等了一阵还没结束：按最新一次检查报在等什么
+                if let Some(ck) = check::check_late(ctx, store)? {
+                    waiting = ck.plan.admit;
+                }
             }
             let code = exit::worst(rows.iter().map(|r| r.1));
             let mut out: Vec<Value> = rows.into_iter().map(|r| r.0).collect();

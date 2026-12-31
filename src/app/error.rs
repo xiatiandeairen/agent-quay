@@ -23,7 +23,7 @@ impl AppError {
         match self {
             AppError::Usage(m) => serde_json::json!({"status": "rejected", "reason": "usage", "message": m}),
             AppError::Busy => {
-                serde_json::json!({"reason": "busy", "message": "database busy: waited over 5s for the write lock, nothing changed; retry later"})
+                serde_json::json!({"reason": "busy", "message": "database busy: another aq command held the write lock for too long, nothing changed; retry later"})
             }
             AppError::Fatal(m) => serde_json::json!({"message": m}), // 环境错误（目录不可写等）：文档未定义 reason，只给说明
         }

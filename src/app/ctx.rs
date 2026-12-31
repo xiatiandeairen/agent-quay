@@ -1,7 +1,9 @@
 //! 运行上下文：目录、配置、时间阈值、账本连接、外部能力。每条 aq 命令开头建一个。
 
+use std::cell::Cell;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use aq_core::capacity::Limits;
 use aq_core::ports::Clock;
@@ -31,6 +33,27 @@ pub struct Tuning {
     pub heavy_window_ms: i64,
     /// 内存压力挡住多久后在输出里加说明。正式值 10 分钟。
     pub pressure_warn_ms: i64,
+    /// 拿账本写锁最多等多久。前台 60 秒：agent 单条命令通常 2 分钟上限，要在那之前给出回答；
+    /// 后台 10 分钟：退出了要由别人拿着锁重新拉起，命令刚跑完的结果也会丢，所以原地等。
+    pub lock_wait: Duration,
+}
+
+/// 占着写锁超过这么久就记进 aq.log：平时一次只占几毫秒。
+const SLOW_LOCK: Duration = Duration::from_secs(1);
+
+/// 这次占着写锁时，慢的两步各花了多久。
+#[derive(Debug, Default)]
+pub struct LockSpent {
+    pub probing: Cell<Duration>,
+    pub starting: Cell<Duration>,
+}
+
+/// 执行 f，用时加到 `to` 上。
+pub fn timed<T>(to: &Cell<Duration>, f: impl FnOnce() -> T) -> T {
+    let t = Instant::now();
+    let out = f();
+    to.set(to.get() + t.elapsed());
+    out
 }
 
 /// 一组借用里要特别说明的设备，各是一串 UDID。
@@ -52,7 +75,7 @@ fn env_i64(k: &str) -> Option<i64> {
 }
 
 impl Tuning {
-    pub fn from_env() -> (Tuning, Limits) {
+    pub fn from_env(foreground: bool) -> (Tuning, Limits) {
         let d = Limits::default();
         let lim = Limits {
             idle_reclaim_ms: env_i64("AQ_T_IDLE_RECLAIM_S").map_or(d.idle_reclaim_ms, |s| s * 1000),
@@ -71,8 +94,26 @@ impl Tuning {
             default_wait_s: 100,
             heavy_window_ms: env_i64("AQ_T_HEAVY_WINDOW_S").unwrap_or(10) * 1000,
             pressure_warn_ms: env_i64("AQ_T_PRESSURE_WARN_S").unwrap_or(600) * 1000,
+            lock_wait: Duration::from_secs(env_i64("AQ_T_LOCK_WAIT_S").unwrap_or(if foreground { 60 } else { 600 }) as u64),
         };
         (t, lim)
+    }
+}
+
+/// 放开写锁时：占得太久就记一行，写明慢在哪。
+fn log_slow_lock(log: PathBuf, by: &'static str, spent: Rc<LockSpent>) -> impl Fn(Duration) {
+    move |held| {
+        let (probing, starting) = (spent.probing.take(), spent.starting.take());
+        if held >= SLOW_LOCK {
+            let s = |d: Duration| d.as_secs_f64();
+            let msg = format!(
+                "held the ledger lock for {:.1}s (probing the machine {:.1}s, starting processes {:.1}s)",
+                s(held),
+                s(probing),
+                s(starting)
+            );
+            aq_sys::applog::note(&log, RealClock.now_ms(), "", &msg, by);
+        }
     }
 }
 
@@ -87,8 +128,11 @@ pub struct Ctx {
     pub sys: RealSys,
     pub locks: LockDir,
     pub exe: PathBuf,
-    /// 触发命令名，写进 aq.log。
+    /// 触发命令名，写进 aq.log；"aq" 是用户敲的命令，其余是后台进程。
     pub by: &'static str,
+    /// 命令开始的时刻：`--wait` 从这里算起，等写锁的时间也在内。
+    pub started: Instant,
+    pub lock_spent: Rc<LockSpent>,
     /// 本账本标识，写进虚拟设备名；对账只删带本标识的设备。
     pub ledger: String,
     /// 默认账本也认领旧格式（不带标识）的设备名。
@@ -97,14 +141,18 @@ pub struct Ctx {
 
 impl Ctx {
     pub fn open(by: &'static str) -> Result<(Ctx, Store), AppError> {
+        let started = Instant::now();
         let dirs = Dirs::resolve().map_err(AppError::Fatal)?;
         let config = Config::load(&dirs.config_file, aq_sys::sysres::physical_mem_mb()).map_err(AppError::Usage)?;
         dirs.ensure().map_err(AppError::Fatal)?;
-        let store = Store::open(&dirs.db).map_err(AppError::from)?;
+        let mut store = Store::open(&dirs.db).map_err(AppError::from)?;
         if store.rebuilt() {
             eprintln!("aq: the ledger schema changed; started a fresh ledger at {}", dirs.db.display());
         }
-        let (tuning, limits) = Tuning::from_env();
+        let (tuning, limits) = Tuning::from_env(by == "aq");
+        store.wait_for_lock(tuning.lock_wait)?;
+        let lock_spent = Rc::new(LockSpent::default());
+        store.on_unlock(log_slow_lock(dirs.aq_log.clone(), by, lock_spent.clone()));
         let exe = std::env::current_exe().map_err(|e| AppError::Fatal(format!("cannot find the aq executable: {e}")))?;
         let canon = std::fs::canonicalize(&dirs.state).unwrap_or_else(|_| dirs.state.clone());
         let ledger = aq_core::devname::ledger_tag(&canon.to_string_lossy());
@@ -123,8 +171,15 @@ impl Ctx {
             procs: RealProcs,
             exe,
             by,
+            started,
+            lock_spent,
         };
         Ok((ctx, store))
+    }
+
+    /// `--wait` 的期限；没写按默认 100 秒。
+    pub fn deadline(&self, wait_s: Option<u64>) -> Instant {
+        self.started + Duration::from_secs(wait_s.unwrap_or(self.tuning.default_wait_s))
     }
 
     /// 等待节奏：先 50ms，逐次翻倍到 poll（默认 1 秒）；不超过 deadline。

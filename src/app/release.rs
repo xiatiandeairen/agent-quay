@@ -74,6 +74,7 @@ fn wait_cancelled(ctx: &Ctx, store: &mut Store, e: &aq_store::ExecRow) -> AppRes
                 stop_group(ctx, pg.pid);
             }
         }
+        check::wait_less_from_now(ctx, store)?;
         let ended = store.tx(|c| Ok::<_, AppError>(aq_store::cancel_running(c, &e.id, ctx.now())?))?;
         if ended {
             ctx.log_transition(&e.id, "running", "cancelled", "aq cancel; runner was gone, stopped the process group itself");

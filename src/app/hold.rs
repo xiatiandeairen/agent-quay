@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use aq_core::admit::{unschedulable, Demand};
 use aq_core::devices::{judge, real_types, Verdict};
@@ -142,8 +142,7 @@ pub fn hold(ctx: &Ctx, store: &mut Store, a: &HoldArgs) -> AppResult<(Value, i32
     ctx.log_transition(&id, "", "waiting", &format!("submitted, holder pid {}", who.pid));
     spawn::runner(ctx, &id, inheritable(&lock).map_err(AppError::Fatal)?)?;
     drop(lock);
-    let deadline = Instant::now() + Duration::from_secs(a.wait_s.unwrap_or(ctx.tuning.default_wait_s));
-    wait_hold(ctx, store, &id, deadline)
+    wait_hold(ctx, store, &id, ctx.deadline(a.wait_s))
 }
 
 pub fn wait_hold(ctx: &Ctx, store: &Store, id: &str, deadline: Instant) -> AppResult<(Value, i32)> {
